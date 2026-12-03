@@ -237,16 +237,19 @@ export default function Scanner() {
   const gradeStyle = a ? (GRADE_STYLES[a.grade] ?? GRADE_STYLES.UNKNOWN) : GRADE_STYLES.UNKNOWN;
 
   return (
-    <section id="demo" className="bg-gradient-to-b from-[rgba(45,212,191,0.03)] to-transparent">
-      <div className="mx-auto max-w-[820px] px-6 py-20">
-        <div className="mx-auto mb-12 max-w-[640px] text-center">
-          <h2 className="text-2xl font-bold tracking-tight md:text-4xl">Run a live assessment</h2>
-          <p className="mt-3.5 text-[var(--text-muted)]">
-            Enter a public domain. The platform probes its real TLS handshake and grades its post-quantum readiness.
-          </p>
-        </div>
+    <section id="scanner" className="border-y border-[var(--border)] bg-[var(--bg-elevated)]">
+      <div className="mx-auto max-w-[1400px] px-6 py-28">
+        <p className="mb-6 text-xs font-semibold uppercase tracking-[0.25em] text-[var(--text-muted)]">
+          The scanner
+        </p>
+        <h2 className="mb-4 max-w-[16ch] text-4xl font-bold tracking-tight md:text-6xl">
+          Run a live assessment
+        </h2>
+        <p className="mb-12 max-w-[52ch] text-[var(--text-muted)]">
+          Enter a public domain. The platform probes its real TLS handshake and grades its post-quantum readiness.
+        </p>
 
-        <form onSubmit={runScan} className="flex flex-col gap-3 sm:flex-row">
+        <form onSubmit={runScan} className="flex max-w-[720px] flex-col gap-3 sm:flex-row">
           <label htmlFor="scan-host" className="sr-only">Domain to assess</label>
           <input
             id="scan-host"
@@ -255,7 +258,7 @@ export default function Scanner() {
             onChange={(e) => setHost(e.target.value)}
             placeholder="example.com"
             required
-            className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-3.5 text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
+            className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-6 py-3.5 text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
           />
           <button
             type="submit"
@@ -265,18 +268,18 @@ export default function Scanner() {
             {loading ? "Scanning..." : "Assess"}
           </button>
         </form>
-        <p className="mt-4 text-sm text-[var(--text-muted)]">
+        <p className="mt-4 font-mono text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">
           Public domains only. Private or reserved addresses are refused.
         </p>
 
         {status && (
-          <p className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--text-muted)]">
+          <p className="mt-6 max-w-[720px] rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 font-mono text-sm text-[var(--text-muted)]">
             {status}
           </p>
         )}
 
         {error && (
-          <p className="mt-4 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-300">
+          <p className="mt-6 max-w-[720px] rounded-2xl border border-red-400/30 bg-red-400/10 px-5 py-4 text-sm text-red-300">
             {error}
           </p>
         )}
@@ -284,26 +287,29 @@ export default function Scanner() {
         {result && a && (
           <div
             ref={panelRef}
-            className="mt-6 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-7"
+            className="mt-10 max-w-[1100px] rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-8"
           >
-            <div className="flex flex-wrap items-center gap-5 border-b border-[var(--border)] pb-6">
+            <div className="flex flex-wrap items-center gap-6 border-b border-[var(--border)] pb-7">
               <div
-                className="flex h-[72px] w-[72px] flex-none items-center justify-center rounded-2xl border-2 font-mono text-3xl font-extrabold"
+                className="flex h-[84px] w-[84px] flex-none items-center justify-center rounded-2xl border-2 font-mono text-4xl font-extrabold"
                 style={{ color: gradeStyle.color, background: gradeStyle.bg, borderColor: gradeStyle.color }}
               >
                 {a.grade}
               </div>
               <div className="min-w-0 flex-1">
-                <strong className="block text-lg">{a.label}</strong>
-                <span className="text-sm text-[var(--text-muted)]">{a.summary}</span>
+                <p className="font-mono text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">
+                  {result.target} - {result.scannedAt ? new Date(result.scannedAt).toUTCString() : ""}
+                </p>
+                <strong className="mt-1 block text-2xl font-bold tracking-tight">{a.label}</strong>
+                <span className="mt-1 block max-w-[60ch] text-sm text-[var(--text-muted)]">{a.summary}</span>
               </div>
               <div className="flex-none text-right font-mono">
-                <span className="text-4xl font-bold">{a.score}</span>
+                <span className="text-5xl font-bold">{a.score}</span>
                 <span className="text-[var(--text-muted)]">/100</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 pt-6 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-8 pt-7 sm:grid-cols-2 lg:grid-cols-4">
               {(
                 [
                   ["Drop", a.drop, "Nothing to remove."],
@@ -313,10 +319,10 @@ export default function Scanner() {
                 ] as Array<[string, string[], string]>
               ).map(([heading, items, emptyText]) => (
                 <div key={heading}>
-                  <h3 className="mb-2.5 text-xs uppercase tracking-widest text-[var(--text-muted)]">
+                  <h3 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
                     {heading}
                   </h3>
-                  <ul className="list-disc pl-4 text-sm">
+                  <ul className="list-disc pl-4 text-sm leading-relaxed">
                     {(items.length ? items : [emptyText]).map((item, i) => (
                       <li
                         key={i}
@@ -331,16 +337,17 @@ export default function Scanner() {
             </div>
 
             {result.handshake && (
-              <div className="mt-6 border-t border-[var(--border)] pt-5 font-mono text-sm text-[var(--text-muted)]">
-                <p>protocol: {result.handshake.protocol ?? "unknown"}</p>
-                <p>cipher: {result.handshake.cipher ?? "unknown"}</p>
-                <p>key exchange: {result.handshake.group ?? "auto"}</p>
-                <p>certificate: {result.certSig || "unknown"}</p>
-                <p>edge: {result.edge || "unknown"}</p>
+              <div className="mt-7 grid grid-cols-1 gap-x-10 gap-y-2 border-t border-[var(--border)] pt-6 font-mono text-sm text-[var(--text-muted)] sm:grid-cols-2 lg:grid-cols-3">
+                <p>protocol: <span className="text-[var(--text)]">{result.handshake.protocol ?? "unknown"}</span></p>
+                <p>cipher: <span className="text-[var(--text)]">{result.handshake.cipher ?? "unknown"}</span></p>
+                <p>key exchange: <span className="text-[var(--text)]">{result.handshake.group ?? "auto"}</span></p>
+                <p>certificate: <span className="text-[var(--text)]">{result.certSig || "unknown"}</span></p>
+                <p>issuer: <span className="text-[var(--text)]">{result.issuer || "unknown"}</span></p>
+                <p>edge: <span className="text-[var(--text)]">{result.edge || "unknown"}</span></p>
               </div>
             )}
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-7 flex justify-end border-t border-[var(--border)] pt-6">
               <button
                 type="button"
                 onClick={downloadPdf}
