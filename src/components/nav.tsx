@@ -8,7 +8,7 @@ const NAV_ITEMS = [
   { href: "/roadmap", label: "Migration Roadmap" },
   { href: "/resources", label: "Resources" },
   { href: "/reports", label: "Reports" },
-  { href: "/developers", label: "API & MCP" },
+  { href: "/developers", label: "API" },
   { href: "/about", label: "About" },
 ];
 

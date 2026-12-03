@@ -1,7 +1,7 @@
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
 
-export const metadata = { title: "API & MCP - PQCScanX" };
+export const metadata = { title: "API - PQCScanX" };
 
 function Code({ children }: { children: string }) {
   return (
@@ -117,11 +117,7 @@ if (data.assessment.grade === "C") {
             </ul>
           </Section>
 
-          <Section id="mcp" title="MCP integration">
-            <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-              MCP (Model Context Protocol) support is planned: exposing the scan and history endpoints as MCP tools so AI agents can run assessments and cite evidence directly. This is not yet implemented - this section will be updated when it lands, with a concrete tool schema.
-            </p>
-          </Section>
+          
 
           <Section id="repo" title="Source">
             <a
