@@ -1,0 +1,104 @@
+// Readiness classification from a ScanResult.
+import type { ScanResult } from "./scan";
+import { isPq } from "./scan";
+
+export interface Assessment {
+  grade: "A" | "B" | "C" | "UNKNOWN";
+  score: number;
+  label: string;
+  summary: string;
+  drop: string[];
+  upgrade: string[];
+  later: string[];
+  fine: string[];
+}
+
+export function assess(scan: ScanResult): Assessment {
+  const v = scan.versions;
+  const drop: string[] = [];
+  const upgrade: string[] = [];
+  const later: string[] = [];
+  const fine: string[] = [];
+
+  for (const label of ["TLS 1.0", "TLS 1.1"] as const) {
+    const status = v[label].status;
+    if (status === "accepted") drop.push(`${label} is still accepted. Turn it off.`);
+    else if (status === "rejected") fine.push(`${label} is rejected.`);
+  }
+
+  if (v["TLS 1.3"].status === "accepted") {
+    fine.push("TLS 1.3 is accepted.");
+  } else {
+    upgrade.push("TLS 1.3 was not accepted. Enable TLS 1.3.");
+  }
+
+  const defaultGroup = scan.handshake.group;
+  const defaultPq = isPq(defaultGroup);
+  const serverPq = scan.hybridOnly.ok;
+
+  if (defaultPq) {
+    fine.push(`Default handshake used hybrid post-quantum key exchange (${defaultGroup}).`);
+  } else if (serverPq) {
+    upgrade.push(
+      "The server can do hybrid post-quantum key exchange (X25519MLKEM768), but the default handshake used a classical group. Prefer the hybrid group."
+    );
+  } else {
+    const where = scan.edge !== "unknown" ? scan.edge : "the host or CDN";
+    upgrade.push(
+      `No hybrid post-quantum key exchange (X25519MLKEM768) was negotiated. Turn it on at ${where}.`
+    );
+  }
+
+  if (scan.classicalOnly.ok) {
+    fine.push(
+      "Classical X25519 is still accepted as a fallback. That is normal for older clients. Do not remove it yet."
+    );
+  }
+
+  const sig = scan.certSig.toLowerCase();
+  if (sig.includes("rsa") || sig.includes("ecdsa")) {
+    later.push(
+      `Certificate signature is ${scan.certSig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`
+    );
+  }
+
+  const oldRejected = v["TLS 1.0"].status === "rejected" && v["TLS 1.1"].status === "rejected";
+  const tls13 = v["TLS 1.3"].status === "accepted";
+  const unreachable =
+    v["TLS 1.3"].status === "unreachable" && v["TLS 1.2"].status === "unreachable";
+
+  if (unreachable) {
+    return {
+      grade: "UNKNOWN",
+      score: 0,
+      label: "Unreachable",
+      summary: "The TLS endpoint did not respond to the probes.",
+      drop, upgrade, later, fine,
+    };
+  }
+  if (defaultPq && tls13 && oldRejected) {
+    return {
+      grade: "A",
+      score: 100,
+      label: "PQC Ready",
+      summary: "Hybrid post-quantum key exchange is the default and legacy protocols are off.",
+      drop, upgrade, later, fine,
+    };
+  }
+  if (serverPq || (tls13 && oldRejected)) {
+    return {
+      grade: "B",
+      score: 70,
+      label: "Partially Ready",
+      summary: "Modern TLS is in place. Enable hybrid post-quantum key exchange to be fully ready.",
+      drop, upgrade, later, fine,
+    };
+  }
+  return {
+    grade: "C",
+    score: 40,
+    label: "Not PQC Ready",
+    summary: "Legacy protocols or classical-only key exchange detected. Migration work is needed.",
+    drop, upgrade, later, fine,
+  };
+}

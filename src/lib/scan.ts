@@ -1,0 +1,247 @@
+// Port of tls_pq_check.py to Node.js built-in tls module.
+// Requires Node with OpenSSL 3.5+ for hybrid group probing (X25519MLKEM768).
+import tls from "node:tls";
+import dns from "node:dns/promises";
+import ipaddr from "./ip";
+
+export interface VersionResult {
+  status: "accepted" | "rejected" | "unreachable" | "unclear";
+  detail?: string;
+}
+
+export interface HandshakeResult {
+  ok: boolean;
+  protocol?: string;
+  cipher?: string;
+  group?: string;
+}
+
+export interface ScanResult {
+  target: string;
+  versions: Record<string, VersionResult>;
+  handshake: HandshakeResult;
+  classicalOnly: HandshakeResult;
+  hybridOnly: HandshakeResult;
+  certSig: string;
+  issuer: string;
+  validTo: string;
+  edge: string;
+  error?: string;
+}
+
+const TIMEOUT_MS = 9000;
+const PQ_GROUPS = ["X25519MLKEM768", "MLKEM768", "X25519Kyber768Draft00"];
+
+function isPqGroup(group?: string): boolean {
+  if (!group) return false;
+  const g = group.toUpperCase();
+  return g.includes("MLKEM") || g.includes("KYBER");
+}
+
+function connect(opts: tls.ConnectionOptions): Promise<tls.TLSSocket> {
+  return new Promise((resolve, reject) => {
+    const socket = tls.connect({ rejectUnauthorized: false, ...opts }, () => {
+      resolve(socket);
+    });
+    socket.setTimeout(TIMEOUT_MS);
+    socket.once("timeout", () => {
+      socket.destroy();
+      reject(new Error("timeout"));
+    });
+    socket.once("error", (err) => reject(err));
+  });
+}
+
+async function probeVersion(
+  host: string,
+  port: number,
+  version: "TLSv1" | "TLSv1.1" | "TLSv1.2" | "TLSv1.3"
+): Promise<VersionResult> {
+  try {
+    const socket = await connect({
+      host,
+      port,
+      servername: host,
+      minVersion: version,
+      maxVersion: version,
+      // Allow legacy ciphers so old protocol probes reflect server config
+      // rather than this client's defaults.
+      ciphers: "DEFAULT:@SECLEVEL=0",
+    });
+    const proto = socket.getProtocol();
+    socket.end();
+    return { status: "accepted", detail: proto ?? undefined };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/timeout|timed out|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(msg)) {
+      return { status: "unreachable", detail: msg };
+    }
+    if (/alert|handshake|wrong version|no protocols|sslv3|tlsv1 alert/i.test(msg)) {
+      return { status: "rejected" };
+    }
+    return { status: "unclear", detail: msg };
+  }
+}
+
+async function probeHandshake(
+  host: string,
+  port: number,
+  groups?: string
+): Promise<HandshakeResult> {
+  try {
+    const socket = await connect({
+      host,
+      port,
+      servername: host,
+      minVersion: "TLSv1.3",
+      maxVersion: "TLSv1.3",
+      ...(groups ? { ecdhCurve: groups } : {}),
+    });
+    const cipher = socket.getCipher();
+    const eph = socket.getEphemeralKeyInfo?.() as { name?: string } | undefined;
+    const result: HandshakeResult = {
+      ok: true,
+      protocol: socket.getProtocol() ?? undefined,
+      cipher: cipher?.name,
+      // Node does not expose the TLS 1.3 negotiated group directly; when a
+      // group list was forced, success tells us the negotiated group.
+      group: groups ?? eph?.name,
+    };
+    socket.end();
+    return result;
+  } catch {
+    return { ok: false, group: groups };
+  }
+}
+
+// Certificate signature OID byte patterns found inside the DER.
+const SIG_OIDS: Array<[string, number[]]> = [
+  ["ecdsa-with-SHA256", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]],
+  ["ecdsa-with-SHA384", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]],
+  ["sha256WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b]],
+  ["sha384WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c]],
+  ["sha1WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05]],
+];
+
+async function certInfo(
+  host: string,
+  port: number
+): Promise<{ sig: string; issuer: string; validTo: string }> {
+  try {
+    const socket = await connect({ host, port, servername: host });
+    const cert = socket.getPeerCertificate(true);
+    socket.end();
+    if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
+    let sig = "";
+    for (const [name, oid] of SIG_OIDS) {
+      if ((cert.raw as Buffer).includes(Buffer.from(oid))) {
+        sig = name;
+        break;
+      }
+    }
+    const issuer =
+      cert.issuer && typeof cert.issuer === "object"
+        ? ((cert.issuer as Record<string, string>).O ??
+           (cert.issuer as Record<string, string>).CN ??
+           "")
+        : "";
+    return { sig, issuer, validTo: cert.valid_to ?? "" };
+  } catch {
+    return { sig: "", issuer: "", validTo: "" };
+  }
+}
+
+async function detectEdge(host: string, port: number): Promise<string> {
+  try {
+    const url = port === 443 ? `https://${host}` : `https://${host}:${port}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(url, {
+      method: "HEAD",
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    const headers = res.headers;
+    if (headers.get("cf-ray") || headers.get("server")?.toLowerCase() === "cloudflare") {
+      return "Cloudflare";
+    }
+    if (headers.get("server")?.toLowerCase() === "netlify" || headers.get("x-nf-request-id")) {
+      return "Netlify";
+    }
+    const server = headers.get("server");
+    if (server) return server.replace("()", "").trim() || "unknown";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function resolvePublic(host: string): Promise<{ ok: boolean; reason?: string }> {
+  try {
+    const records = await dns.lookup(host, { all: true });
+    for (const { address } of records) {
+      if (ipaddr.isPrivate(address)) {
+        return { ok: false, reason: "Host resolves to a private or reserved address." };
+      }
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "Host could not be resolved." };
+  }
+}
+
+export async function scan(rawTarget: string): Promise<ScanResult> {
+  const cleaned = rawTarget
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .split("/")[0];
+  let host = cleaned;
+  let port = 443;
+  if (cleaned.includes(":") && !cleaned.startsWith("[")) {
+    const idx = cleaned.lastIndexOf(":");
+    const p = cleaned.slice(idx + 1);
+    if (/^\d+$/.test(p)) {
+      host = cleaned.slice(0, idx);
+      port = parseInt(p, 10);
+    }
+  }
+  const target = `${host}:${port}`;
+
+  const [v10, v11, v12, v13] = await Promise.all([
+    probeVersion(host, port, "TLSv1"),
+    probeVersion(host, port, "TLSv1.1"),
+    probeVersion(host, port, "TLSv1.2"),
+    probeVersion(host, port, "TLSv1.3"),
+  ]);
+
+  const [handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
+    probeHandshake(host, port),
+    probeHandshake(host, port, "X25519"),
+    probeHandshake(host, port, "X25519MLKEM768"),
+    certInfo(host, port),
+    detectEdge(host, port),
+  ]);
+
+  return {
+    target,
+    versions: {
+      "TLS 1.0": v10,
+      "TLS 1.1": v11,
+      "TLS 1.2": v12,
+      "TLS 1.3": v13,
+    },
+    handshake,
+    classicalOnly,
+    hybridOnly,
+    certSig: cert.sig,
+    issuer: cert.issuer,
+    validTo: cert.validTo,
+    edge,
+  };
+}
+
+export function isPq(group?: string): boolean {
+  return isPqGroup(group);
+}
