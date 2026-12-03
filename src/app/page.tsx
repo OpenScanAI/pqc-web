@@ -1,4 +1,5 @@
 import Scanner from "@/components/scanner";
+import Reveal from "@/components/reveal";
 
 const MARQUEE_WORDS = [
   "ML-KEM-768",
@@ -74,18 +75,18 @@ export default function Home() {
       <main>
         {/* Hero */}
         <section className="mx-auto max-w-[1400px] px-6 pb-24 pt-20 md:pt-28">
-          <Eyebrow>Post-quantum readiness platform</Eyebrow>
-          <h1 className="display-huge max-w-[12ch]">
+          <div className="rise"><Eyebrow>Post-quantum readiness platform</Eyebrow></div>
+          <h1 className="display-huge rise rise-1 max-w-[12ch]">
             Is your TLS ready for what comes next?
           </h1>
-          <div className="mt-10 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
+          <div className="rise rise-2 mt-10 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
             <p className="max-w-[52ch] text-lg leading-relaxed text-[var(--text-muted)]">
               One domain in. A live probe of the public handshake. A grade, a score, and the exact steps to reach hybrid post-quantum key exchange.
             </p>
             <div className="flex flex-wrap gap-4">
               <a
                 href="#scanner"
-                className="rounded-full bg-[var(--accent)] px-7 py-3.5 font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
+                className="btn-push rounded-full bg-[var(--accent)] px-7 py-3.5 font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
               >
                 Assess a domain
               </a>
@@ -93,7 +94,7 @@ export default function Home() {
                 href="https://github.com/OpenScanAI/pqc-web"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-full border border-[var(--border)] px-7 py-3.5 font-semibold transition hover:border-[var(--accent)]"
+                className="btn-push rounded-full border border-[var(--border)] px-7 py-3.5 font-semibold transition hover:border-[var(--accent)]"
               >
                 View source
               </a>
@@ -120,7 +121,7 @@ export default function Home() {
         </div>
 
         {/* Manifesto */}
-        <section className="mx-auto max-w-[1400px] px-6 py-28 md:py-36">
+        <section className="mx-auto max-w-[1400px] px-6 py-28 md:py-36"><Reveal>
           <Eyebrow>Why it matters</Eyebrow>
           <p className="max-w-[22ch] text-3xl font-semibold leading-[1.15] tracking-[-0.02em] md:text-[3.25rem]">
             Quantum computers will break RSA and elliptic curves. Attackers are already recording traffic to decrypt later.{" "}
@@ -128,7 +129,7 @@ export default function Home() {
               Modern TLS can negotiate hybrid post-quantum key exchange today. Most sites simply have not turned it on.
             </span>
           </p>
-        </section>
+        </Reveal></section>
 
         {/* Scanner */}
         <Scanner />
@@ -139,15 +140,15 @@ export default function Home() {
           <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
             What the assessment sees
           </h2>
-          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
+          <Reveal><div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
             {CAPABILITIES.map(([num, title, body]) => (
-              <article key={num} className="bg-[var(--bg)] p-8 transition hover:bg-[var(--bg-elevated)]">
+              <article key={num} className="lift bg-[var(--bg)] p-8 hover:bg-[var(--bg-elevated)]">
                 <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
                 <h3 className="mb-3 mt-6 text-lg font-semibold tracking-[-0.01em]">{title}</h3>
                 <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
               </article>
             ))}
-          </div>
+          </div></Reveal>
         </section>
 
         {/* Process */}
@@ -157,7 +158,7 @@ export default function Home() {
             <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
               Domain to grade in under a minute
             </h2>
-            <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+            <Reveal><div className="grid grid-cols-1 gap-12 md:grid-cols-3">
               {PROCESS.map(([num, title, body]) => (
                 <div key={num} className="border-t border-[var(--border)] pt-8">
                   <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
@@ -165,18 +166,18 @@ export default function Home() {
                   <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
                 </div>
               ))}
-            </div>
+            </div></Reveal>
           </div>
         </section>
 
         {/* Quote */}
         <section className="mx-auto max-w-[900px] px-6 py-28 text-center">
-          <blockquote className="text-2xl font-medium leading-[1.3] tracking-[-0.015em] md:text-[2.25rem]">
+          <Reveal><blockquote className="text-2xl font-medium leading-[1.3] tracking-[-0.015em] md:text-[2.25rem]">
             &ldquo;{QUOTE.text}&rdquo;
           </blockquote>
           <p className="mt-8 text-sm text-[var(--text-muted)]">
             {QUOTE.name} - {QUOTE.role}
-          </p>
+          </p></Reveal>
         </section>
 
         {/* Final CTA */}
@@ -188,7 +189,7 @@ export default function Home() {
             <div className="mt-12">
               <a
                 href="#scanner"
-                className="rounded-full bg-[var(--accent)] px-9 py-4 text-lg font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
+                className="btn-push rounded-full bg-[var(--accent)] px-9 py-4 text-lg font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
               >
                 Assess a domain
               </a>
