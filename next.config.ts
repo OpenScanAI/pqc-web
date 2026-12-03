@@ -6,8 +6,6 @@ import type { NextConfig } from "next";
 const isPages = process.env.GH_PAGES === "true";
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
   ...(isPages
     ? {
         output: "export" as const,
