@@ -2,7 +2,7 @@ import Link from "next/link";
 import ThemeToggle from "@/components/theme-toggle";
 
 const NAV_ITEMS = [
-  { href: "/#scanner", label: "Scanner" },
+  { href: "/dashboard", label: "Scanner" },
   { href: "/dashboard", label: "Dashboard" },
   { href: "/intelligence", label: "PQC Intelligence" },
   { href: "/algorithms", label: "Algorithms" },
@@ -34,7 +34,7 @@ export default function Nav() {
         <div className="flex items-center gap-3">
           <ThemeToggle />
           <Link
-            href="/#scanner"
+            href="/dashboard"
             className="btn-push rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold transition hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
           >
             Run a scan

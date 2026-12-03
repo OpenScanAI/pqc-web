@@ -1,7 +1,6 @@
 import Link from "next/link";
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
-import Scanner from "@/components/scanner";
 import Reveal from "@/components/reveal";
 import { INTEL_ENTRIES } from "@/lib/intelligence";
 import { ALGORITHMS } from "@/lib/algorithms";
@@ -64,7 +63,7 @@ export default function Home() {
             </p>
             <div className="flex flex-wrap gap-4">
               <a
-                href="#scanner"
+                href="/dashboard"
                 className="btn-push rounded-full bg-[var(--accent)] px-7 py-3.5 font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
               >
                 Assess a domain
@@ -111,9 +110,6 @@ export default function Home() {
             </p>
           </Reveal>
         </section>
-
-        {/* Scanner */}
-        <Scanner />
 
         {/* Capabilities */}
         <section id="capabilities" className="mx-auto max-w-[1400px] px-6 py-28">
@@ -256,7 +252,7 @@ export default function Home() {
             </h2>
             <div className="mt-12">
               <a
-                href="#scanner"
+                href="/dashboard"
                 className="btn-push rounded-full bg-[var(--accent)] px-9 py-4 text-lg font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
               >
                 Assess a domain
