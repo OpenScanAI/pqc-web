@@ -16,7 +16,7 @@ export interface StoredScan {
   data: unknown;
 }
 
-const STORE_DIR = path.join(process.cwd(), ".scan-history");
+const STORE_DIR = process.env.SCAN_HISTORY_DIR || path.join(process.cwd(), ".scan-history");
 const STORE_FILE = path.join(STORE_DIR, "scans.json");
 const MAX_ENTRIES = 500;
 
