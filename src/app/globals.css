@@ -1,15 +1,31 @@
 @import "tailwindcss";
 
 :root {
+  --bg: #f7f6f3;
+  --bg-elevated: #ffffff;
+  --bg-soft: #eef0ec;
+  --text: #17171c;
+  --text-muted: #5c5c66;
+  --accent: #0d9488;
+  --accent-ink: #ffffff;
+  --accent-glow: rgba(13, 148, 136, 0.16);
+  --accent-2: #6366f1;
+  --border: rgba(23, 23, 28, 0.12);
+  --header-bg: rgba(247, 246, 243, 0.85);
+}
+
+[data-theme="dark"] {
   --bg: #0a0a0c;
   --bg-elevated: #121216;
   --bg-soft: #1a1a20;
   --text: #f4f4f6;
   --text-muted: #9c9ca6;
-  --accent: #e8e4d8;
-  --accent-ink: #0a0a0c;
-  --accent-glow: rgba(232, 228, 216, 0.15);
+  --accent: #2dd4bf;
+  --accent-ink: #041f1c;
+  --accent-glow: rgba(45, 212, 191, 0.16);
+  --accent-2: #818cf8;
   --border: rgba(244, 244, 246, 0.1);
+  --header-bg: rgba(10, 10, 12, 0.85);
 }
 
 html {
@@ -23,6 +39,7 @@ body {
   font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  transition: background 0.3s ease, color 0.3s ease;
 }
 
 .font-mono,
@@ -34,6 +51,34 @@ pre {
 ::selection {
   background: var(--accent);
   color: var(--accent-ink);
+}
+
+/* Background layers: colored glow from above, second hue below, film grain */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -12%, var(--accent-glow), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 85% 112%, rgba(99, 102, 241, 0.08), transparent 60%);
+}
+
+[data-theme="dark"] body::before {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(45, 212, 191, 0.12), transparent 60%),
+    radial-gradient(ellipse 55% 40% at 85% 112%, rgba(129, 140, 248, 0.07), transparent 60%);
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Marquee */
@@ -56,26 +101,9 @@ pre {
   font-weight: 700;
 }
 
-/* Background layers: soft light from above, faint glow below, film grain on top */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(232, 228, 216, 0.09), transparent 60%),
-    radial-gradient(ellipse 55% 40% at 85% 112%, rgba(232, 228, 216, 0.05), transparent 60%);
-}
-
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  pointer-events: none;
-  opacity: 0.035;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+/* Accent text highlight */
+.accent-text {
+  color: var(--accent);
 }
 
 /* Entrance motion */

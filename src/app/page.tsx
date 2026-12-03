@@ -56,7 +56,7 @@ export default function Home() {
         <section className="mx-auto max-w-[1400px] px-6 pb-24 pt-20 md:pt-28">
           <div className="rise"><Eyebrow>Post-quantum readiness platform</Eyebrow></div>
           <h1 className="display-huge rise rise-1 max-w-[12ch]">
-            Is your TLS ready for what comes next?
+            Is your <span className="accent-text">TLS</span> ready for what comes next?
           </h1>
           <div className="rise rise-2 mt-10 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
             <p className="max-w-[52ch] text-lg leading-relaxed text-[var(--text-muted)]">
@@ -125,7 +125,7 @@ export default function Home() {
             <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
               {CAPABILITIES.map(([num, title, body]) => (
                 <article key={num} className="lift bg-[var(--bg)] p-8 hover:bg-[var(--bg-elevated)]">
-                  <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
+                  <span className="font-mono text-sm text-[var(--accent)]">{num}</span>
                   <h3 className="mb-3 mt-6 text-lg font-semibold tracking-[-0.01em]">{title}</h3>
                   <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
                 </article>
@@ -145,7 +145,7 @@ export default function Home() {
               <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
                 {PROCESS.map(([num, title, body]) => (
                   <div key={num} className="border-t border-[var(--border)] pt-8">
-                    <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
+                    <span className="font-mono text-sm text-[var(--accent)]">{num}</span>
                     <h3 className="mb-3 mt-4 text-xl font-semibold tracking-[-0.01em]">{title}</h3>
                     <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
                   </div>
@@ -252,7 +252,7 @@ export default function Home() {
         <section className="border-t border-[var(--border)]">
           <div className="mx-auto max-w-[1400px] px-6 py-28 text-center md:py-36">
             <h2 className="display-huge mx-auto max-w-[14ch]">
-              Know before the quantum era does.
+              Know before the <span className="accent-text">quantum era</span> does.
             </h2>
             <div className="mt-12">
               <a
