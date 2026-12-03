@@ -75,7 +75,7 @@ function buildPdf(data: ScanResponse): Blob {
   doc.setFont("courier", "normal");
   doc.setFontSize(10);
   doc.setTextColor(45, 212, 191);
-  doc.text("tls-pq-check", 14, 25);
+  doc.text("PQCScanX", 14, 25);
 
   let y = 46;
   doc.setFont("helvetica", "bold");

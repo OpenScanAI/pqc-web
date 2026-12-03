@@ -47,7 +47,7 @@ export default function Home() {
       <header className="sticky top-0 z-50 border-b border-[var(--border)] bg-[rgba(10,10,12,0.85)] backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between px-6">
           <a href="#" className="font-mono text-sm font-bold tracking-tight">
-            tls-pq-check<span className="text-[var(--accent)]">_</span>
+            PQCScan<span className="text-[var(--accent)]">X</span>
           </a>
           <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
             <a href="#scanner" className="text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">Scanner</a>
@@ -199,7 +199,7 @@ export default function Home() {
 
       <footer className="border-t border-[var(--border)]">
         <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-6 py-10 text-sm text-[var(--text-muted)] md:flex-row md:items-center md:justify-between">
-          <p className="font-mono">tls-pq-check<span className="text-[var(--accent)]">_</span></p>
+          <p className="font-mono">PQCScan<span className="text-[var(--accent)]">X</span></p>
           <p>Public HTTPS handshake only. Not a full cryptography audit.</p>
           <a
             href="https://github.com/OpenScanAI/pqc-web"
