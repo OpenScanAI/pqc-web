@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: pqc-web
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Uncomment and attach a disk (paid plan) for persistent scan history:
+      # - key: SCAN_HISTORY_DIR
+      #   value: /var/data
+    # disk:
+    #   name: pqc-web-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
