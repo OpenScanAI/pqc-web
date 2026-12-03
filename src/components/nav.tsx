@@ -3,7 +3,6 @@ import ThemeToggle from "@/components/theme-toggle";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Scanner" },
-  { href: "/dashboard", label: "Dashboard" },
   { href: "/intelligence", label: "PQC Intelligence" },
   { href: "/algorithms", label: "Algorithms" },
   { href: "/roadmap", label: "Migration Roadmap" },
