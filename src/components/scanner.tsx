@@ -182,6 +182,7 @@ function buildPdf(data: ScanResponse): Blob {
 export default function Scanner() {
   const [host, setHost] = useState("");
   const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResponse | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -194,6 +195,7 @@ export default function Scanner() {
     setLoading(true);
     setError("");
     setResult(null);
+    setStatus(`Probing TLS handshake for ${value}... this takes 5-15 seconds.`);
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
@@ -203,9 +205,11 @@ export default function Scanner() {
       const data: ScanResponse = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error ?? "Scan failed.");
       setResult(data);
+      setStatus("");
       setTimeout(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Scan failed.");
+      setStatus("");
     } finally {
       setLoading(false);
     }
@@ -264,6 +268,12 @@ export default function Scanner() {
         <p className="mt-4 text-sm text-[var(--text-muted)]">
           Public domains only. Private or reserved addresses are refused.
         </p>
+
+        {status && (
+          <p className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3 text-sm text-[var(--text-muted)]">
+            {status}
+          </p>
+        )}
 
         {error && (
           <p className="mt-4 rounded-lg border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-300">
