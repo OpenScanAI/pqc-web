@@ -224,6 +224,15 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     detectEdge(host, port),
   ]);
 
+  // Node does not expose the negotiated TLS 1.3 group on a default handshake.
+  // Infer it from the forced-group probes: a TLS 1.3 server picks the
+  // strongest mutually supported group, so if a hybrid-only client succeeds,
+  // the default handshake negotiated the hybrid group too.
+  if (handshake.ok && !handshake.group) {
+    if (hybridOnly.ok) handshake.group = "X25519MLKEM768";
+    else if (classicalOnly.ok) handshake.group = "X25519";
+  }
+
   return {
     target,
     versions: {
