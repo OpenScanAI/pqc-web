@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { jsPDF } from "jspdf";
+import { buildPdf } from "@/lib/pdf-report";
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -63,136 +63,6 @@ function EvidenceRow({ label, value, note }: { label: string; value: string; not
       </span>
     </div>
   );
-}
-
-function buildPdf(data: ScanResponse): Blob {
-  const a = data.assessment!;
-  const doc = new jsPDF({ format: "a4" });
-  const pageW = doc.internal.pageSize.getWidth();
-
-  doc.setFillColor(10, 10, 12);
-  doc.rect(0, 0, pageW, 34, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.setTextColor(244, 244, 246);
-  doc.text("PQC Readiness Assessment", 14, 17);
-  doc.setFont("courier", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(232, 228, 216);
-  doc.text("PQCScanX", 14, 25);
-
-  let y = 46;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.setTextColor(10, 10, 12);
-  doc.text(String(data.target), 14, y);
-  y += 8;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(100, 100, 110);
-  doc.text(`Scanned: ${data.scannedAt ?? ""}`, 14, y);
-  y += 10;
-
-  const gradeColors: Record<string, [number, number, number]> = {
-    A: [45, 212, 191],
-    B: [251, 191, 36],
-    C: [248, 113, 113],
-    UNKNOWN: [155, 163, 180],
-  };
-  const [r, g, b] = gradeColors[a.grade] ?? gradeColors.UNKNOWN;
-  doc.setFillColor(r, g, b);
-  doc.rect(14, y, 34, 24, "F");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.setTextColor(10, 10, 12);
-  doc.text(a.grade, 31, y + 16, { align: "center" });
-  doc.setFontSize(14);
-  doc.text(a.label, 54, y + 8);
-  doc.setFont("courier", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(60, 60, 70);
-  doc.text(`Score: ${a.score}/100`, 54, y + 17);
-  y += 34;
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(11);
-  doc.setTextColor(40, 40, 48);
-  const summaryLines = doc.splitTextToSize(a.summary, pageW - 28);
-  doc.text(summaryLines, 14, y);
-  y += summaryLines.length * 6 + 8;
-
-  const section = (heading: string, items: string[], color: [number, number, number]) => {
-    if (y > 260) { doc.addPage(); y = 20; }
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.setTextColor(...color);
-    doc.text(heading, 14, y);
-    y += 7;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(40, 40, 48);
-    if (!items.length) {
-      doc.text("  None.", 14, y);
-      y += 6;
-    }
-    for (const item of items) {
-      const itemLines = doc.splitTextToSize(`  -  ${item}`, pageW - 28);
-      if (y + itemLines.length * 5 > 280) { doc.addPage(); y = 20; }
-      doc.text(itemLines, 14, y);
-      y += itemLines.length * 5 + 2;
-    }
-    y += 4;
-  };
-
-  section("DROP", a.drop, [180, 60, 60]);
-  section("UPGRADE", a.upgrade, [180, 130, 20]);
-  section("LATER", a.later, [90, 100, 115]);
-  section("ALREADY FINE", a.fine, [15, 118, 110]);
-
-  doc.addPage();
-  y = 20;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.setTextColor(10, 10, 12);
-  doc.text("Evidence", 14, y);
-  y += 8;
-  doc.setFont("courier", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(40, 40, 48);
-  const evidence = [
-    `Site: ${data.target}`,
-    ...Object.entries(data.versions ?? {}).map(([label, v]) => `${label}: ${v.status}`),
-    `Protocol: ${data.handshake?.protocol ?? "unknown"}`,
-    `Cipher: ${data.handshake?.cipher ?? "unknown"}`,
-    `Key exchange: ${data.handshake?.group ?? "auto"}`,
-    `Classical X25519 only: ${data.classicalOnly?.ok ? "accepted" : "rejected"}`,
-    `Hybrid X25519MLKEM768 only: ${data.hybridOnly?.ok ? "accepted" : "rejected"}`,
-    `Certificate signature: ${data.certSig || "unknown"}`,
-    `Issuer: ${data.issuer || "unknown"}`,
-    `Certificate valid to: ${data.validTo || "unknown"}`,
-    `Edge: ${data.edge || "unknown"}`,
-  ];
-  for (const line of evidence) {
-    if (y > 282) { doc.addPage(); y = 20; }
-    doc.text(line, 14, y);
-    y += 4.5;
-  }
-
-  const total = doc.getNumberOfPages();
-  for (let page = 1; page <= total; page++) {
-    doc.setPage(page);
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(8);
-    doc.setTextColor(150, 150, 158);
-    doc.text(
-      `Scope: public HTTPS handshake only. Page ${page} of ${total}`,
-      pageW / 2,
-      290,
-      { align: "center" }
-    );
-  }
-
-  return doc.output("blob");
 }
 
 export default function DashboardClient() {
