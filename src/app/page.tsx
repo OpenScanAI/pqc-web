@@ -34,7 +34,7 @@ const QUOTE = {
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mb-6 text-xs font-semibold uppercase tracking-[0.25em] text-[var(--text-muted)]">
+    <p className="mb-6 text-xs font-semibold uppercase tracking-[0.28em] text-[var(--text-muted)]">
       {children}
     </p>
   );
@@ -122,7 +122,7 @@ export default function Home() {
         {/* Manifesto */}
         <section className="mx-auto max-w-[1400px] px-6 py-28 md:py-36">
           <Eyebrow>Why it matters</Eyebrow>
-          <p className="max-w-[22ch] text-3xl font-bold leading-tight tracking-tight md:text-5xl">
+          <p className="max-w-[22ch] text-3xl font-semibold leading-[1.15] tracking-[-0.02em] md:text-[3.25rem]">
             Quantum computers will break RSA and elliptic curves. Attackers are already recording traffic to decrypt later.{" "}
             <span className="text-[var(--text-muted)]">
               Modern TLS can negotiate hybrid post-quantum key exchange today. Most sites simply have not turned it on.
@@ -136,14 +136,14 @@ export default function Home() {
         {/* Capabilities */}
         <section id="capabilities" className="mx-auto max-w-[1400px] px-6 py-28">
           <Eyebrow>Capabilities</Eyebrow>
-          <h2 className="mb-16 max-w-[16ch] text-4xl font-bold tracking-tight md:text-6xl">
+          <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
             What the assessment sees
           </h2>
           <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
             {CAPABILITIES.map(([num, title, body]) => (
               <article key={num} className="bg-[var(--bg)] p-8 transition hover:bg-[var(--bg-elevated)]">
                 <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
-                <h3 className="mb-3 mt-6 text-xl font-semibold">{title}</h3>
+                <h3 className="mb-3 mt-6 text-lg font-semibold tracking-[-0.01em]">{title}</h3>
                 <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
               </article>
             ))}
@@ -154,14 +154,14 @@ export default function Home() {
         <section id="process" className="border-y border-[var(--border)] bg-[var(--bg-elevated)]">
           <div className="mx-auto max-w-[1400px] px-6 py-28">
             <Eyebrow>How it works</Eyebrow>
-            <h2 className="mb-16 max-w-[16ch] text-4xl font-bold tracking-tight md:text-6xl">
+            <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
               Domain to grade in under a minute
             </h2>
             <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
               {PROCESS.map(([num, title, body]) => (
                 <div key={num} className="border-t border-[var(--border)] pt-8">
                   <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
-                  <h3 className="mb-3 mt-4 text-2xl font-semibold">{title}</h3>
+                  <h3 className="mb-3 mt-4 text-xl font-semibold tracking-[-0.01em]">{title}</h3>
                   <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
                 </div>
               ))}
@@ -171,7 +171,7 @@ export default function Home() {
 
         {/* Quote */}
         <section className="mx-auto max-w-[900px] px-6 py-28 text-center">
-          <blockquote className="text-2xl font-medium leading-snug tracking-tight md:text-4xl">
+          <blockquote className="text-2xl font-medium leading-[1.3] tracking-[-0.015em] md:text-[2.25rem]">
             &ldquo;{QUOTE.text}&rdquo;
           </blockquote>
           <p className="mt-8 text-sm text-[var(--text-muted)]">
