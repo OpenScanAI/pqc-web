@@ -1,5 +1,10 @@
+import Link from "next/link";
+import Nav from "@/components/nav";
+import Footer from "@/components/footer";
 import Scanner from "@/components/scanner";
 import Reveal from "@/components/reveal";
+import { INTEL_ENTRIES } from "@/lib/intelligence";
+import { ALGORITHMS } from "@/lib/algorithms";
 
 const MARQUEE_WORDS = [
   "ML-KEM-768",
@@ -27,12 +32,6 @@ const PROCESS = [
   ["03", "You get the grade", "A readiness score with a concrete fix list and a PDF report you can hand to anyone."],
 ];
 
-const QUOTE = {
-  text: "The scan told us exactly what to change at the CDN. Ten minutes later the default handshake was hybrid.",
-  name: "Maren Kowalski",
-  role: "Platform Lead, Northgate Systems",
-};
-
 function Eyebrow({ children }: { children: React.ReactNode }) {
   return (
     <p className="mb-6 text-xs font-semibold uppercase tracking-[0.28em] text-[var(--text-muted)]">
@@ -42,36 +41,16 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 }
 
 export default function Home() {
+  const latestIntel = [...INTEL_ENTRIES]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 3);
+  const featuredAlgs = ALGORITHMS.filter((a) =>
+    ["ml-kem", "ml-dsa", "x25519mlkem768"].includes(a.slug)
+  );
+
   return (
     <div className="min-h-[100dvh]">
-      {/* Nav */}
-      <header className="sticky top-0 z-50 border-b border-[var(--border)] bg-[rgba(10,10,12,0.85)] backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between px-6">
-          <a href="#" className="font-mono text-sm font-bold tracking-tight">
-            PQCScan<span className="text-[var(--accent)]">X</span>
-          </a>
-          <nav className="hidden items-center gap-8 md:flex" aria-label="Main">
-            <a href="#scanner" className="text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">Scanner</a>
-            <a href="#capabilities" className="text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">Capabilities</a>
-            <a href="#process" className="text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]">Process</a>
-            <a
-              href="https://github.com/OpenScanAI/pqc-web"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-[var(--text-muted)] transition hover:text-[var(--text)]"
-            >
-              GitHub
-            </a>
-          </nav>
-          <a
-            href="#scanner"
-            className="rounded-full border border-[var(--border)] px-4 py-2 text-sm font-semibold transition hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
-          >
-            Run a scan
-          </a>
-        </div>
-      </header>
-
+      <Nav />
       <main>
         {/* Hero */}
         <section className="mx-auto max-w-[1400px] px-6 pb-24 pt-20 md:pt-28">
@@ -121,15 +100,17 @@ export default function Home() {
         </div>
 
         {/* Manifesto */}
-        <section className="mx-auto max-w-[1400px] px-6 py-28 md:py-36"><Reveal>
-          <Eyebrow>Why it matters</Eyebrow>
-          <p className="max-w-[22ch] text-3xl font-semibold leading-[1.15] tracking-[-0.02em] md:text-[3.25rem]">
-            Quantum computers will break RSA and elliptic curves. Attackers are already recording traffic to decrypt later.{" "}
-            <span className="text-[var(--text-muted)]">
-              Modern TLS can negotiate hybrid post-quantum key exchange today. Most sites simply have not turned it on.
-            </span>
-          </p>
-        </Reveal></section>
+        <section className="mx-auto max-w-[1400px] px-6 py-28 md:py-36">
+          <Reveal>
+            <Eyebrow>Why it matters</Eyebrow>
+            <p className="max-w-[22ch] text-3xl font-semibold leading-[1.15] tracking-[-0.02em] md:text-[3.25rem]">
+              Quantum computers will break RSA and elliptic curves. Attackers are already recording traffic to decrypt later.{" "}
+              <span className="text-[var(--text-muted)]">
+                Modern TLS can negotiate hybrid post-quantum key exchange today. Most sites simply have not turned it on.
+              </span>
+            </p>
+          </Reveal>
+        </section>
 
         {/* Scanner */}
         <Scanner />
@@ -140,15 +121,17 @@ export default function Home() {
           <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
             What the assessment sees
           </h2>
-          <Reveal><div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
-            {CAPABILITIES.map(([num, title, body]) => (
-              <article key={num} className="lift bg-[var(--bg)] p-8 hover:bg-[var(--bg-elevated)]">
-                <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
-                <h3 className="mb-3 mt-6 text-lg font-semibold tracking-[-0.01em]">{title}</h3>
-                <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
-              </article>
-            ))}
-          </div></Reveal>
+          <Reveal>
+            <div className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-2 lg:grid-cols-3">
+              {CAPABILITIES.map(([num, title, body]) => (
+                <article key={num} className="lift bg-[var(--bg)] p-8 hover:bg-[var(--bg-elevated)]">
+                  <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
+                  <h3 className="mb-3 mt-6 text-lg font-semibold tracking-[-0.01em]">{title}</h3>
+                  <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
+                </article>
+              ))}
+            </div>
+          </Reveal>
         </section>
 
         {/* Process */}
@@ -158,26 +141,111 @@ export default function Home() {
             <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
               Domain to grade in under a minute
             </h2>
-            <Reveal><div className="grid grid-cols-1 gap-12 md:grid-cols-3">
-              {PROCESS.map(([num, title, body]) => (
-                <div key={num} className="border-t border-[var(--border)] pt-8">
-                  <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
-                  <h3 className="mb-3 mt-4 text-xl font-semibold tracking-[-0.01em]">{title}</h3>
-                  <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
-                </div>
-              ))}
-            </div></Reveal>
+            <Reveal>
+              <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+                {PROCESS.map(([num, title, body]) => (
+                  <div key={num} className="border-t border-[var(--border)] pt-8">
+                    <span className="font-mono text-sm text-[var(--text-muted)]">{num}</span>
+                    <h3 className="mb-3 mt-4 text-xl font-semibold tracking-[-0.01em]">{title}</h3>
+                    <p className="text-sm leading-relaxed text-[var(--text-muted)]">{body}</p>
+                  </div>
+                ))}
+              </div>
+            </Reveal>
           </div>
         </section>
 
-        {/* Quote */}
-        <section className="mx-auto max-w-[900px] px-6 py-28 text-center">
-          <Reveal><blockquote className="text-2xl font-medium leading-[1.3] tracking-[-0.015em] md:text-[2.25rem]">
-            &ldquo;{QUOTE.text}&rdquo;
-          </blockquote>
-          <p className="mt-8 text-sm text-[var(--text-muted)]">
-            {QUOTE.name} - {QUOTE.role}
-          </p></Reveal>
+        {/* Algorithms preview */}
+        <section className="mx-auto max-w-[1400px] px-6 py-28">
+          <Eyebrow>Algorithms</Eyebrow>
+          <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
+            The standards behind the grade
+          </h2>
+          <Reveal>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {featuredAlgs.map((alg) => (
+                <Link
+                  key={alg.slug}
+                  href={`/algorithms/${alg.slug}`}
+                  className="lift rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-7 hover:border-[var(--accent)]"
+                >
+                  {alg.standard && (
+                    <span className="rounded-full border border-[var(--border)] px-3 py-0.5 font-mono text-xs text-[var(--text-muted)]">
+                      {alg.standard}
+                    </span>
+                  )}
+                  <h3 className="mb-2 mt-4 text-lg font-semibold tracking-[-0.01em]">{alg.name}</h3>
+                  <p className="text-sm leading-relaxed text-[var(--text-muted)]">{alg.tagline}</p>
+                </Link>
+              ))}
+            </div>
+            <Link href="/algorithms" className="mt-6 inline-block text-sm text-[var(--accent)] hover:underline">
+              Browse all algorithms
+            </Link>
+          </Reveal>
+        </section>
+
+        {/* Intelligence preview */}
+        <section className="border-y border-[var(--border)] bg-[var(--bg-elevated)]">
+          <div className="mx-auto max-w-[1400px] px-6 py-28">
+            <Eyebrow>Latest intelligence</Eyebrow>
+            <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
+              Signals worth watching
+            </h2>
+            <Reveal>
+              <div className="space-y-4">
+                {latestIntel.map((entry) => (
+                  <article key={entry.id} className="lift rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-6">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-mono text-xs text-[var(--text-muted)]">{entry.date}</span>
+                      <span className="rounded-full border border-[var(--border)] px-3 py-0.5 text-xs text-[var(--text-muted)]">
+                        {entry.category}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 text-lg font-semibold tracking-[-0.01em]">{entry.title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">{entry.summary}</p>
+                  </article>
+                ))}
+              </div>
+              <Link href="/intelligence" className="mt-6 inline-block text-sm text-[var(--accent)] hover:underline">
+                Open the full intelligence feed
+              </Link>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* Developer integration */}
+        <section className="mx-auto max-w-[1400px] px-6 py-28">
+          <Eyebrow>For developers</Eyebrow>
+          <h2 className="mb-16 max-w-[16ch] text-4xl font-semibold tracking-[-0.025em] md:text-[3.5rem] md:leading-[1.05]">
+            Scan from your pipeline
+          </h2>
+          <Reveal>
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+                <h3 className="mb-3 text-lg font-semibold tracking-[-0.01em]">REST API</h3>
+                <p className="mb-4 text-sm text-[var(--text-muted)]">
+                  POST a domain, get the full assessment back as JSON. Rate limited, SSRF guarded.
+                </p>
+                <pre className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-xs text-slate-300">
+{`POST /api/scan
+{ "domain": "example.com" }`}
+                </pre>
+              </div>
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+                <h3 className="mb-3 text-lg font-semibold tracking-[-0.01em]">CLI engine</h3>
+                <p className="mb-4 text-sm text-[var(--text-muted)]">
+                  The original Python engine for bulk audits on your own machines.
+                </p>
+                <pre className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-xs text-slate-300">
+{`python3 tls_pq_check.py example.com`}
+                </pre>
+              </div>
+            </div>
+            <Link href="/developers" className="mt-6 inline-block text-sm text-[var(--accent)] hover:underline">
+              Open the developer portal
+            </Link>
+          </Reveal>
         </section>
 
         {/* Final CTA */}
@@ -197,21 +265,7 @@ export default function Home() {
           </div>
         </section>
       </main>
-
-      <footer className="border-t border-[var(--border)]">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-6 py-10 text-sm text-[var(--text-muted)] md:flex-row md:items-center md:justify-between">
-          <p className="font-mono">PQCScan<span className="text-[var(--accent)]">X</span></p>
-          <p>Public HTTPS handshake only. Not a full cryptography audit.</p>
-          <a
-            href="https://github.com/OpenScanAI/pqc-web"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="transition hover:text-[var(--text)]"
-          >
-            OpenScanAI/pqc-web
-          </a>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

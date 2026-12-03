@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { scan, resolvePublic } from "@/lib/scan";
 import { assess } from "@/lib/assess";
+import { saveScan, listScans, type StoredScan } from "@/lib/history";
 
 export const maxDuration = 60;
 
@@ -61,12 +62,37 @@ export async function POST(request: Request) {
 
   try {
     const result = await scan(target);
-    return NextResponse.json({
-      ok: true,
-      id: crypto.randomUUID().slice(0, 10),
+    const assessment = assess(result);
+    const id = crypto.randomUUID().slice(0, 10);
+    const payload = {
+      ok: true as const,
+      id,
       scannedAt: new Date().toISOString(),
       ...result,
-      assessment: assess(result),
+      assessment,
+    };
+
+    const entry: StoredScan = {
+      id,
+      target: result.target,
+      scannedAt: payload.scannedAt,
+      grade: assessment.grade,
+      score: assessment.score,
+      label: assessment.label,
+      group: result.handshake.group,
+      certSig: result.certSig,
+      edge: result.edge,
+      data: payload,
+    };
+    const stored = await listScans(result.target).catch(() => [] as StoredScan[]);
+    const previous = stored[0];
+    await saveScan(entry).catch(() => undefined);
+
+    return NextResponse.json({
+      ...payload,
+      previous: previous
+        ? { id: previous.id, scannedAt: previous.scannedAt, grade: previous.grade, score: previous.score }
+        : null,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Scan failed.";

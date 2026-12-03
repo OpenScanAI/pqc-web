@@ -1,0 +1,141 @@
+import Nav from "@/components/nav";
+import Footer from "@/components/footer";
+
+export const metadata = { title: "API & MCP - PQCScanX" };
+
+function Code({ children }: { children: string }) {
+  return (
+    <pre className="overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-xs leading-relaxed text-slate-300">
+      {children}
+    </pre>
+  );
+}
+
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+      <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export default function DevelopersPage() {
+  return (
+    <div className="min-h-[100dvh]">
+      <Nav />
+      <main className="mx-auto max-w-[900px] px-6 py-16">
+        <p className="mb-4 text-xs font-semibold uppercase tracking-[0.28em] text-[var(--text-muted)]">
+          Developer portal
+        </p>
+        <h1 className="mb-4 text-4xl font-semibold tracking-[-0.025em] md:text-5xl">
+          Integrate the scanner
+        </h1>
+        <p className="mb-12 max-w-[60ch] text-[var(--text-muted)]">
+          API, CLI, methodology and integration notes. Everything below matches what this deployment actually runs.
+        </p>
+
+        <div className="space-y-8">
+          <Section id="api" title="REST API">
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              Scan a domain. Rate limited to 6 requests per minute per client. Private and reserved addresses are refused.
+            </p>
+            <Code>{`POST /api/scan
+Content-Type: application/json
+
+{ "domain": "example.com" }`}</Code>
+            <p className="mb-3 mt-5 text-sm text-[var(--text-muted)]">Response (truncated):</p>
+            <Code>{`{
+  "ok": true,
+  "id": "a1b2c3d4e5",
+  "target": "example.com:443",
+  "scannedAt": "2026-01-01T00:00:00.000Z",
+  "versions": { "TLS 1.0": { "status": "rejected" }, ... },
+  "handshake": { "ok": true, "protocol": "TLSv1.3", "cipher": "...", "group": "X25519MLKEM768" },
+  "classicalOnly": { "ok": true },
+  "hybridOnly": { "ok": true },
+  "certSig": "ecdsa-with-SHA256",
+  "issuer": "Google Trust Services",
+  "validTo": "...",
+  "edge": "Cloudflare",
+  "assessment": { "grade": "A", "score": 100, "label": "PQC Ready",
+                  "summary": "...", "drop": [], "upgrade": [], "later": [], "fine": [] },
+  "previous": null
+}`}</Code>
+            <p className="mb-3 mt-5 text-sm text-[var(--text-muted)]">History endpoints:</p>
+            <Code>{`GET /api/history              -> recent scans (all targets)
+GET /api/history?target=...   -> scans for one target
+GET /api/history/{id}         -> full stored scan`}</Code>
+          </Section>
+
+          <Section id="cli" title="CLI usage">
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              The original Python engine runs standalone for bulk audits on your own machines.
+            </p>
+            <Code>{`# Requires Python 3 and a recent OpenSSL
+python3 tls_pq_check.py example.com other-domain.com`}</Code>
+            <p className="mt-3 text-sm text-[var(--text-muted)]">
+              Source:{" "}
+              <a href="https://github.com/Tarzelf/tls-pq-check" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                github.com/Tarzelf/tls-pq-check
+              </a>
+            </p>
+          </Section>
+
+          <Section id="methodology" title="Scanner methodology">
+            <ul className="list-disc pl-4 text-sm leading-relaxed text-[var(--text-muted)]">
+              <li className="mb-2">Each TLS version (1.0, 1.1, 1.2, 1.3) is offered in isolation and the server response recorded as accepted, rejected or unreachable.</li>
+              <li className="mb-2">A default TLS 1.3 handshake captures the negotiated protocol and cipher suite.</li>
+              <li className="mb-2">Two forced probes isolate key exchange: one client offering only X25519, one offering only X25519MLKEM768. If the hybrid-only probe succeeds, the default handshake is inferred to negotiate the hybrid group, since TLS 1.3 servers select the strongest mutually supported group.</li>
+              <li className="mb-2">The certificate signature algorithm is read from the certificate DER signature OID.</li>
+              <li className="mb-2">Edge detection reads HTTP response headers (cf-ray, server, x-nf-request-id).</li>
+              <li className="mb-2">Grading: A = hybrid default, TLS 1.3 on, legacy off. B = modern TLS but hybrid missing or legacy on. C = classical-only posture with migration work required.</li>
+            </ul>
+          </Section>
+
+          <Section id="integration" title="Integration example">
+            <Code>{`// Scan from a CI job (Node 18+)
+const res = await fetch("https://your-host/api/scan", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ domain: process.env.SITE_DOMAIN }),
+});
+const data = await res.json();
+if (!data.ok) throw new Error(data.error);
+if (data.assessment.grade === "C") {
+  console.error("Domain is not PQC ready:", data.assessment.summary);
+  process.exit(1);
+}`}</Code>
+          </Section>
+
+          <Section id="tls-config" title="Supported TLS configurations">
+            <ul className="list-disc pl-4 text-sm leading-relaxed text-[var(--text-muted)]">
+              <li className="mb-2">TLS 1.3 with X25519MLKEM768 - target state, grade A posture.</li>
+              <li className="mb-2">TLS 1.3 with classical X25519 only - supported, grade B posture.</li>
+              <li className="mb-2">TLS 1.2 endpoints - detected and flagged for upgrade.</li>
+              <li className="mb-2">Custom ports supported via host:port targets.</li>
+            </ul>
+          </Section>
+
+          <Section id="mcp" title="MCP integration">
+            <p className="text-sm leading-relaxed text-[var(--text-muted)]">
+              MCP (Model Context Protocol) support is planned: exposing the scan and history endpoints as MCP tools so AI agents can run assessments and cite evidence directly. This is not yet implemented - this section will be updated when it lands, with a concrete tool schema.
+            </p>
+          </Section>
+
+          <Section id="repo" title="Source">
+            <a
+              href="https://github.com/OpenScanAI/pqc-web"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--accent)] hover:underline"
+            >
+              github.com/OpenScanAI/pqc-web
+            </a>
+          </Section>
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}
