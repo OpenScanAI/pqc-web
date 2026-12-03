@@ -255,12 +255,12 @@ export default function Scanner() {
             onChange={(e) => setHost(e.target.value)}
             placeholder="example.com"
             required
-            className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-3.5 text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
+            className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-3.5 text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
           />
           <button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-[var(--accent)] px-5 py-3.5 font-semibold text-[#041f1c] transition hover:bg-[#5eead4] disabled:opacity-60"
+            className="rounded-full bg-[var(--accent)] px-7 py-3.5 font-semibold text-[var(--accent-ink)] transition hover:opacity-85 disabled:opacity-60"
           >
             {loading ? "Scanning..." : "Assess"}
           </button>
@@ -345,7 +345,7 @@ export default function Scanner() {
                 type="button"
                 onClick={downloadPdf}
                 disabled={downloading}
-                className="rounded-lg bg-[var(--accent)] px-5 py-3 font-semibold text-[#041f1c] transition hover:bg-[#5eead4] disabled:opacity-60"
+                className="rounded-full bg-[var(--accent)] px-6 py-3 font-semibold text-[var(--accent-ink)] transition hover:opacity-85 disabled:opacity-60"
               >
                 {downloading ? "Building PDF..." : "Download report"}
               </button>

@@ -1,14 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0b0d10;
-  --bg-elevated: #11141a;
-  --bg-soft: #181c25;
-  --text: #f2f4f8;
-  --text-muted: #9ba3b4;
-  --accent: #2dd4bf;
-  --accent-glow: rgba(45, 212, 191, 0.18);
-  --border: rgba(148, 163, 184, 0.14);
+  --bg: #0a0a0c;
+  --bg-elevated: #121216;
+  --bg-soft: #1a1a20;
+  --text: #f4f4f6;
+  --text-muted: #8b8b96;
+  --accent: #e8e4d8;
+  --accent-ink: #0a0a0c;
+  --accent-glow: rgba(232, 228, 216, 0.15);
+  --border: rgba(244, 244, 246, 0.1);
 }
 
 html {
@@ -29,15 +30,32 @@ pre {
 }
 
 ::selection {
-  background: var(--accent-glow);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Marquee */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 30s linear infinite;
+}
+
+/* Display type */
+.display-huge {
+  font-size: clamp(3rem, 9vw, 7.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-weight: 800;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  * {
-    transition: none !important;
-    animation: none !important;
-  }
+  html { scroll-behavior: auto; }
+  .marquee-track { animation: none; }
+  * { transition: none !important; }
 }
