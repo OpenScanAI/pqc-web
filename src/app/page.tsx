@@ -103,7 +103,7 @@ export default function Home() {
         <section className="mx-auto max-w-[1400px] px-6 py-28 md:py-36">
           <Reveal>
             <Eyebrow>Why it matters</Eyebrow>
-            <p className="max-w-[22ch] text-3xl font-semibold leading-[1.15] tracking-[-0.02em] md:text-[3.25rem]">
+            <p className="max-w-[26ch] text-2xl font-semibold leading-[1.25] tracking-[-0.015em] md:text-[2rem]">
               Quantum computers will break RSA and elliptic curves. Attackers are already recording traffic to decrypt later.{" "}
               <span className="text-[var(--text-muted)]">
                 Modern TLS can negotiate hybrid post-quantum key exchange today. Most sites simply have not turned it on.
