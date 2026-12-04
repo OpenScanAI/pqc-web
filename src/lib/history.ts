@@ -50,11 +50,3 @@ export async function getScan(id: string): Promise<StoredScan | undefined> {
   return scans.find((s) => s.id === id);
 }
 
-export async function previousScan(
-  target: string,
-  beforeId: string
-): Promise<StoredScan | undefined> {
-  const scans = await listScans(target);
-  const idx = scans.findIndex((s) => s.id === beforeId);
-  return idx >= 0 && idx + 1 < scans.length ? scans[idx + 1] : undefined;
-}

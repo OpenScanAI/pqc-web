@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PQCScanX
 
-## Getting Started
+Post-quantum TLS readiness scanner, live at <https://pq.openscan.ai>. Enter a domain and PQCScanX checks whether it negotiates hybrid post-quantum key exchange (X25519MLKEM768), which TLS versions it accepts, and what certificate it serves. It then grades the result and lists what to fix. The site also has an algorithm explorer, a PQC intelligence feed and a migration roadmap.
 
-First, run the development server:
+## How scanning works
+
+| Runtime | Engine | What is measured |
+|---|---|---|
+| Node (`next start`, Railway, Render) | Raw TLS probes in `src/lib/scan.ts` (needs OpenSSL 3.5+) | TLS 1.0–1.3, default/forced X25519 and X25519MLKEM768 handshakes, certificate, edge |
+| Cloudflare Workers (production) | [Cloudflare Radar PQ API](https://developers.cloudflare.com/api/resources/radar/subresources/post_quantum/subresources/tls/methods/support) | Default key exchange and Radar's TLS bug flags; everything else is shown as "not measured" |
+
+Every target goes through the SSRF guard (`src/lib/ip.ts`): the host is resolved once, every address must be public, and probes connect only to a checked address. Results are cached for 5 minutes per target.
+
+## Develop
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev        # http://localhost:3000
+npm test           # vitest + fast-check property tests
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Preview the Workers build locally:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run cf-build
+npx wrangler dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Configuration
 
-## Learn More
+| Variable | Where | Purpose |
+|---|---|---|
+| `CLOUDFLARE_RADAR_TOKEN` | Worker secret (`npx wrangler secret put CLOUDFLARE_RADAR_TOKEN`) | Cloudflare API token with **Radar: Read**. Without it, scans on Workers return 503. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | Worker secret / env | Optional AI analyst (`/api/ai`). |
+| `SCAN_HISTORY_DIR` | Node only | Directory for the JSON scan history (default `.scan-history`). History does not persist on Workers yet: see OpenScanAI/pqc-web#4. |
 
-To learn more about Next.js, take a look at the following resources:
+## Deploy
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Merges to `main` are built and deployed by Cloudflare Workers Builds (`npm run cf-build`, Worker `pq`). Keep `next` on a version that `@opennextjs/cloudflare` supports: Next 16.5.0 breaks every route (opennextjs/opennextjs-cloudflare#1530), so `next` is pinned to 16.4.6.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Roadmap
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Feature gaps found by comparing with other scanners are tracked as issues labelled [`gap-audit`](https://github.com/OpenScanAI/pqc-web/issues?q=label%3Agap-audit).

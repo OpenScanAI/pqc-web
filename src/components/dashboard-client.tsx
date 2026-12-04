@@ -1,5 +1,6 @@
 "use client";
 
+import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
 import { buildPdf } from "@/lib/pdf-report";
 
@@ -44,14 +45,6 @@ function probeText(p: { ok: boolean; measured?: boolean } | undefined, name: str
   return p?.ok ? `${name} accepted` : `${name} rejected`;
 }
 
-function severityOf(label: string, status: string): "bad" | "warn" | "good" | "muted" {
-  // Rejecting TLS 1.0/1.1 is the desired outcome; accepting them is not.
-  const legacy = label === "TLS 1.0" || label === "TLS 1.1";
-  if (status === "accepted") return legacy ? "bad" : "good";
-  if (status === "rejected") return legacy ? "good" : "bad";
-  if (status === "unreachable") return "warn";
-  return "muted";
-}
 
 const SEV_DOT: Record<string, string> = {
   bad: "bg-red-400",
@@ -84,18 +77,10 @@ export default function DashboardClient() {
     e.preventDefault();
     const value = host.trim();
     if (!value) return;
-    if (process.env.NEXT_PUBLIC_STATIC_DEMO === "true") {
-      setStatus("");
-      setResult(null);
-      setError(
-        "Live scanning needs the hosted backend. This static demo cannot open TLS connections - deploy with Vercel or Cloudflare for live scans."
-      );
-      return;
-    }
     setLoading(true);
     setError("");
     setResult(null);
-    setStatus(`Probing TLS handshake for ${value}... this takes 5-15 seconds.`);
+    setStatus(`Probing TLS handshake for ${value}... this takes a few seconds.`);
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
