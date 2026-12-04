@@ -125,9 +125,9 @@ const TIMEOUT_MS = 9000;
 // github.com, which was most of a scan's time.
 const EDGE_PATH = "/robots.txt";
 const EDGE_TIMEOUT_MS = 3000;
-const PQ_GROUPS = ["X25519MLKEM768", "MLKEM768", "X25519Kyber768Draft00"];
 
-function isPqGroup(group?: string): boolean {
+/** True for ML-KEM (and draft Kyber) key exchange groups, hybrid or pure. */
+export function isPq(group?: string): boolean {
   if (!group) return false;
   const g = group.toUpperCase();
   return g.includes("MLKEM") || g.includes("KYBER");
@@ -418,8 +418,4 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     edge,
     source: "tls-probe",
   };
-}
-
-export function isPq(group?: string): boolean {
-  return isPqGroup(group);
 }

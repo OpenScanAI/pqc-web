@@ -1,14 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+type Theme = "light" | "dark";
+
+// The theme lives on <html data-theme>, set before hydration by the inline
+// script in layout.tsx. Read it as an external store instead of copying it
+// into state from an effect.
+function subscribe(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+}
+
+const readTheme = (): Theme => (document.documentElement.dataset.theme as Theme) ?? "dark";
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
-
-  useEffect(() => {
-    const current = (document.documentElement.dataset.theme as "light" | "dark") ?? "dark";
-    setTheme(current);
-  }, []);
+  const theme = useSyncExternalStore(subscribe, readTheme, (): Theme => "dark");
 
   function toggle() {
     const next = theme === "dark" ? "light" : "dark";
@@ -18,7 +26,6 @@ export default function ThemeToggle() {
     } catch {
       // storage unavailable, theme still applies for this session
     }
-    setTheme(next);
   }
 
   return (

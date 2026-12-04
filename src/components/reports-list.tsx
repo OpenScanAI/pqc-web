@@ -27,11 +27,6 @@ export default function ReportsList() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_STATIC_DEMO === "true") {
-      setError("Scan history needs the hosted backend. This static demo cannot read stored reports.");
-      setRows([]);
-      return;
-    }
     fetch("/api/history")
       .then((res) => res.json())
       .then((data) => {
