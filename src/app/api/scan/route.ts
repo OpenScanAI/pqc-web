@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { scan, resolvePublic } from "@/lib/scan";
+import { scan, resolvePublic, ScannerUnavailableError } from "@/lib/scan";
 import { assess } from "@/lib/assess";
 import { saveScan, listScans, type StoredScan } from "@/lib/history";
 
@@ -95,6 +95,9 @@ export async function POST(request: Request) {
         : null,
     });
   } catch (err) {
+    if (err instanceof ScannerUnavailableError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: 503 });
+    }
     const message = err instanceof Error ? err.message : "Scan failed.";
     return NextResponse.json({ ok: false, error: message }, { status: 502 });
   }

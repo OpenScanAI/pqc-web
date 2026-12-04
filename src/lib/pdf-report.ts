@@ -13,14 +13,20 @@ interface Assessment {
   fine: string[];
 }
 
+
+function probeText(p: { ok: boolean; measured?: boolean } | undefined, name: string): string {
+  if (p?.measured === false && !p.ok) return "not measured";
+  return p?.ok ? `${name} accepted` : `${name} rejected`;
+}
+
 export interface ReportData {
   id?: string;
   target?: string;
   scannedAt?: string;
   versions?: Record<string, { status: string; detail?: string }>;
   handshake?: { ok: boolean; protocol?: string; cipher?: string; group?: string };
-  classicalOnly?: { ok: boolean };
-  hybridOnly?: { ok: boolean };
+  classicalOnly?: { ok: boolean; measured?: boolean };
+  hybridOnly?: { ok: boolean; measured?: boolean };
   certSig?: string;
   issuer?: string;
   validTo?: string;
@@ -182,6 +188,8 @@ export function buildPdf(data: ReportData): Blob {
       ? [15, 118, 110]
       : v.status === "unreachable"
         ? [180, 130, 20]
+        : v.status === "unmeasured"
+          ? [120, 120, 130]
         : [180, 60, 60];
     doc.setDrawColor(220, 220, 224);
     doc.rect(cx, y, cellW, 18);
@@ -203,16 +211,16 @@ export function buildPdf(data: ReportData): Blob {
   keyValue(
     "Key exchange",
     data.handshake?.group ?? "unknown",
-    data.hybridOnly?.ok ? "Hybrid-only probe accepted" : "Hybrid-only probe rejected"
+    probeText(data.hybridOnly, "Hybrid-only probe")
   );
   keyValue(
     "Classical probe",
-    data.classicalOnly?.ok ? "X25519 accepted" : "X25519 rejected",
+    probeText(data.classicalOnly, "X25519"),
     "Client forced to offer only X25519"
   );
   keyValue(
     "Hybrid probe",
-    data.hybridOnly?.ok ? "X25519MLKEM768 accepted" : "X25519MLKEM768 rejected",
+    probeText(data.hybridOnly, "X25519MLKEM768"),
     "Client forced to offer only X25519MLKEM768"
   );
   keyValue("Certificate signature", data.certSig || "unknown", "Read from certificate DER signature OID");
