@@ -79,44 +79,6 @@ export default function DashboardClient() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResponse | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [aiEnabled, setAiEnabled] = useState(false);
-  const [aiText, setAiText] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiQuestion, setAiQuestion] = useState("");
-
-  useEffect(() => {
-    fetch("/api/ai")
-      .then((res) => res.json())
-      .then((data) => setAiEnabled(Boolean(data.enabled)))
-      .catch(() => setAiEnabled(false));
-  }, []);
-
-  async function askAi(mode: "explain" | "executive" | "question") {
-    if (!result) return;
-    setAiLoading(true);
-    setAiError("");
-    setAiText("");
-    try {
-      const res = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode,
-          question: aiQuestion || undefined,
-          scan: result,
-          previous: result.previous ?? undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error ?? "AI request failed.");
-      setAiText(data.analysis);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "AI request failed.");
-    } finally {
-      setAiLoading(false);
-    }
-  }
 
   async function runScan(e: React.FormEvent) {
     e.preventDefault();
@@ -346,65 +308,6 @@ export default function DashboardClient() {
               </p>
             </div>
           </div>
-
-          {/* AI analyst panel - only rendered when the deployment has AI configured */}
-          {aiEnabled && (
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-2 text-xl font-semibold tracking-[-0.01em]">AI Security Analyst</h2>
-              <p className="mb-5 text-xs leading-relaxed text-[var(--text-muted)]">
-                The analyst interprets only the verified findings above. It does not invent findings,
-                algorithm support, risk scores or remediation evidence.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => askAi("explain")}
-                  disabled={aiLoading}
-                  className="btn-push rounded-full border border-[var(--border)] px-5 py-2.5 text-sm font-semibold transition hover:border-[var(--accent)] disabled:opacity-60"
-                >
-                  Explain findings
-                </button>
-                <button
-                  type="button"
-                  onClick={() => askAi("executive")}
-                  disabled={aiLoading}
-                  className="btn-push rounded-full border border-[var(--border)] px-5 py-2.5 text-sm font-semibold transition hover:border-[var(--accent)] disabled:opacity-60"
-                >
-                  Executive summary
-                </button>
-              </div>
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-                <input
-                  type="text"
-                  value={aiQuestion}
-                  onChange={(e) => setAiQuestion(e.target.value)}
-                  placeholder="Ask about this report..."
-                  className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg)] px-5 py-2.5 text-sm text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => askAi("question")}
-                  disabled={aiLoading || !aiQuestion.trim()}
-                  className="btn-push rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-[var(--accent-ink)] transition hover:opacity-85 disabled:opacity-60"
-                >
-                  Ask
-                </button>
-              </div>
-              {aiLoading && (
-                <p className="mt-5 font-mono text-sm text-[var(--text-muted)]">Analyzing findings...</p>
-              )}
-              {aiError && (
-                <p className="mt-5 rounded-xl border border-red-400/30 bg-red-400/10 px-4 py-3 text-sm text-red-300">
-                  {aiError}
-                </p>
-              )}
-              {aiText && (
-                <div className="mt-5 whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--bg)] p-5 text-sm leading-relaxed">
-                  {aiText}
-                </div>
-              )}
-            </div>
-          )}
 
           <div className="flex justify-end">
             <button
