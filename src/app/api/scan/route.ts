@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { scan, ScannerUnavailableError, TargetRefusedError } from "@/lib/scan";
+import { scan, parseTarget, ScannerUnavailableError, TargetRefusedError } from "@/lib/scan";
+import { getCached, putCached } from "@/lib/scan-cache";
 import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
 import { saveScan, listScans, type StoredScan } from "@/lib/history";
@@ -57,6 +58,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: error ?? "Invalid target." }, { status: 400 });
   }
 
+  const key = parseTarget(target).target;
+  const cached = await getCached<Record<string, unknown>>(key).catch(() => undefined);
+  if (cached) {
+    return NextResponse.json({ ...cached, cached: true });
+  }
+
   try {
     const result = await scan(target);
     const assessment = assess(result);
@@ -85,12 +92,14 @@ export async function POST(request: Request) {
     const previous = stored[0];
     await saveScan(entry).catch(() => undefined);
 
-    return NextResponse.json({
+    const response = {
       ...payload,
       previous: previous
         ? { id: previous.id, scannedAt: previous.scannedAt, grade: previous.grade, score: previous.score }
         : null,
-    });
+    };
+    await putCached(key, response).catch(() => undefined);
+    return NextResponse.json({ ...response, cached: false });
   } catch (err) {
     if (err instanceof TargetRefusedError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
