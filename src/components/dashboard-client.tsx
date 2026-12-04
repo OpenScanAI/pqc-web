@@ -122,18 +122,10 @@ export default function DashboardClient() {
     e.preventDefault();
     const value = host.trim();
     if (!value) return;
-    if (process.env.NEXT_PUBLIC_STATIC_DEMO === "true") {
-      setStatus("");
-      setResult(null);
-      setError(
-        "Live scanning needs the hosted backend. This static demo cannot open TLS connections - deploy with Vercel or Cloudflare for live scans."
-      );
-      return;
-    }
     setLoading(true);
     setError("");
     setResult(null);
-    setStatus(`Probing TLS handshake for ${value}... this takes 5-15 seconds.`);
+    setStatus(`Probing TLS handshake for ${value}... this takes a few seconds.`);
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
