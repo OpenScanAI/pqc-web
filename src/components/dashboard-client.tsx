@@ -22,8 +22,8 @@ interface ScanResponse {
   scannedAt?: string;
   versions?: Record<string, { status: string; detail?: string }>;
   handshake?: { ok: boolean; protocol?: string; cipher?: string; group?: string };
-  classicalOnly?: { ok: boolean };
-  hybridOnly?: { ok: boolean };
+  classicalOnly?: { ok: boolean; measured?: boolean };
+  hybridOnly?: { ok: boolean; measured?: boolean };
   certSig?: string;
   issuer?: string;
   validTo?: string;
@@ -39,9 +39,16 @@ const GRADE_STYLES: Record<string, { color: string; bg: string }> = {
   UNKNOWN: { color: "#9ba3b4", bg: "rgba(155,163,180,0.12)" },
 };
 
-function severityOf(status: string): "bad" | "warn" | "good" | "muted" {
-  if (status === "accepted") return "good";
-  if (status === "rejected") return "bad";
+function probeText(p: { ok: boolean; measured?: boolean } | undefined, name: string): string {
+  if (p?.measured === false && !p.ok) return "not measured";
+  return p?.ok ? `${name} accepted` : `${name} rejected`;
+}
+
+function severityOf(label: string, status: string): "bad" | "warn" | "good" | "muted" {
+  // Rejecting TLS 1.0/1.1 is the desired outcome; accepting them is not.
+  const legacy = label === "TLS 1.0" || label === "TLS 1.1";
+  if (status === "accepted") return legacy ? "bad" : "good";
+  if (status === "rejected") return legacy ? "good" : "bad";
   if (status === "unreachable") return "warn";
   return "muted";
 }
@@ -264,7 +271,7 @@ export default function DashboardClient() {
               {Object.entries(result.versions ?? {}).map(([label, v]) => (
                 <div key={label} className="rounded-xl border border-[var(--border)] p-4">
                   <div className="flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${SEV_DOT[severityOf(v.status)]}`} />
+                    <span className={`h-2 w-2 rounded-full ${SEV_DOT[severityOf(label, v.status)]}`} />
                     <span className="font-mono text-xs text-[var(--text-muted)]">{label}</span>
                   </div>
                   <p className="mt-2 text-sm font-medium capitalize">{v.status}</p>
@@ -281,16 +288,16 @@ export default function DashboardClient() {
             <EvidenceRow
               label="Key exchange"
               value={result.handshake?.group ?? "unknown"}
-              note={result.hybridOnly?.ok ? "Hybrid probe accepted" : "Hybrid probe rejected"}
+              note={probeText(result.hybridOnly, "Hybrid probe")}
             />
             <EvidenceRow
               label="Classical probe"
-              value={result.classicalOnly?.ok ? "X25519 accepted" : "X25519 rejected"}
+              value={probeText(result.classicalOnly, "X25519")}
               note="Forced X25519-only client"
             />
             <EvidenceRow
               label="Hybrid probe"
-              value={result.hybridOnly?.ok ? "X25519MLKEM768 accepted" : "X25519MLKEM768 rejected"}
+              value={probeText(result.hybridOnly, "X25519MLKEM768")}
               note="Forced hybrid-only client"
             />
             <EvidenceRow label="Certificate signature" value={result.certSig || "unknown"} note="DER signature OID" />

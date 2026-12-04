@@ -5,12 +5,14 @@ import dns from "node:dns/promises";
 import ipaddr from "./ip";
 
 export interface VersionResult {
-  status: "accepted" | "rejected" | "unreachable" | "unclear";
+  status: "accepted" | "rejected" | "unreachable" | "unclear" | "unmeasured";
   detail?: string;
 }
 
 export interface HandshakeResult {
   ok: boolean;
+  /** False when this probe could not be run on the current runtime. */
+  measured?: boolean;
   protocol?: string;
   cipher?: string;
   group?: string;
@@ -27,6 +29,90 @@ export interface ScanResult {
   validTo: string;
   edge: string;
   error?: string;
+  /** Which engine produced the result. */
+  source?: "tls-probe" | "radar";
+  /** Checks the engine could not run. Shown to the user. */
+  limitations?: string[];
+}
+
+/** The scanner cannot produce a real result on this deployment. */
+export class ScannerUnavailableError extends Error {}
+
+// Cloudflare Workers expose node:tls only as a thin wrapper over connect():
+// no rejectUnauthorized, no TLS version pinning and no group selection.
+// Every probe then fails, so the raw-TLS scanner must not run there.
+export function isWorkersRuntime(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    (navigator as { userAgent?: string }).userAgent === "Cloudflare-Workers"
+  );
+}
+
+const RADAR_URL = "https://api.cloudflare.com/client/v4/radar/post_quantum/tls/support";
+
+interface RadarSupport {
+  host: string;
+  kex: number;
+  kexName: string;
+  pq: boolean;
+  bugs?: Record<string, boolean>;
+}
+
+async function radarScan(host: string, port: number, target: string): Promise<ScanResult> {
+  const token = process.env.CLOUDFLARE_RADAR_TOKEN;
+  if (!token) {
+    throw new ScannerUnavailableError(
+      "The scanner is not configured on this deployment. Set CLOUDFLARE_RADAR_TOKEN to enable it."
+    );
+  }
+  const query = port === 443 ? host : `${host}:${port}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  let body: { success?: boolean; result?: RadarSupport; errors?: Array<{ message?: string }> };
+  try {
+    const res = await fetch(`${RADAR_URL}?host=${encodeURIComponent(query)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+    body = (await res.json().catch(() => ({}))) as typeof body;
+    const authFailed = /auth/i.test(body.errors?.[0]?.message ?? "");
+    if (res.status === 401 || res.status === 403 || authFailed) {
+      throw new ScannerUnavailableError("The scanner credentials were rejected. Check CLOUDFLARE_RADAR_TOKEN.");
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  const r = body.result;
+  if (!body.success || !r) {
+    throw new Error(body.errors?.[0]?.message || "The post-quantum check failed for this host.");
+  }
+
+  const unmeasured: VersionResult = { status: "unmeasured" };
+  const edge = await detectEdge(host, port);
+  const bugs = Object.entries(r.bugs ?? {})
+    .filter(([, v]) => v)
+    .map(([k]) => k);
+  return {
+    target,
+    versions: {
+      "TLS 1.0": unmeasured,
+      "TLS 1.1": unmeasured,
+      "TLS 1.2": unmeasured,
+      "TLS 1.3": { status: "accepted", detail: "Key exchange negotiated by Cloudflare Radar" },
+    },
+    handshake: { ok: true, protocol: "TLSv1.3", group: r.kexName || undefined },
+    classicalOnly: { ok: false, measured: false, group: "X25519" },
+    hybridOnly: { ok: r.pq, measured: r.pq, group: "X25519MLKEM768" },
+    certSig: "",
+    issuer: "",
+    validTo: "",
+    edge,
+    source: "radar",
+    limitations: [
+      "Key exchange measured by Cloudflare Radar. TLS 1.0-1.2 support, forced-group probes and certificate details were not measured.",
+      ...(bugs.length ? [`Radar reported TLS implementation issues: ${bugs.join(", ")}.`] : []),
+    ],
+  };
 }
 
 const TIMEOUT_MS = 9000;
@@ -209,6 +295,8 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   }
   const target = `${host}:${port}`;
 
+  if (isWorkersRuntime()) return radarScan(host, port, target);
+
   const [v10, v11, v12, v13] = await Promise.all([
     probeVersion(host, port, "TLSv1"),
     probeVersion(host, port, "TLSv1.1"),
@@ -223,6 +311,15 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     certInfo(host, port),
     detectEdge(host, port),
   ]);
+
+  // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
+  // instead of grading every host as "not ready".
+  const versions = [v10, v11, v12, v13];
+  if (versions.every((v) => v.status === "unclear") && !handshake.ok && !hybridOnly.ok && !classicalOnly.ok) {
+    throw new ScannerUnavailableError(
+      `TLS probing is not supported on this runtime (${v13.detail ?? "unknown error"}).`
+    );
+  }
 
   // Node does not expose the negotiated TLS 1.3 group on a default handshake.
   // Infer it from the forced-group probes: a TLS 1.3 server picks the
@@ -248,6 +345,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     issuer: cert.issuer,
     validTo: cert.validTo,
     edge,
+    source: "tls-probe",
   };
 }
 
