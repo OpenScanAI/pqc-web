@@ -26,9 +26,10 @@ export function assess(scan: ScanResult): Assessment {
     else if (status === "rejected") fine.push(`${label} is rejected.`);
   }
 
-  if (v["TLS 1.3"].status === "accepted") {
+  const tls13Status = v["TLS 1.3"].status;
+  if (tls13Status === "accepted") {
     fine.push("TLS 1.3 is accepted.");
-  } else {
+  } else if (tls13Status !== "unmeasured") {
     upgrade.push("TLS 1.3 was not accepted. Enable TLS 1.3.");
   }
 
@@ -60,6 +61,28 @@ export function assess(scan: ScanResult): Assessment {
     later.push(
       `Certificate signature is ${scan.certSig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`
     );
+  }
+
+  if (scan.source === "radar") {
+    // Only the default key exchange was measured. Grade on that alone and
+    // say what was not checked.
+    later.push(...(scan.limitations ?? []));
+    if (defaultPq) {
+      return {
+        grade: "A",
+        score: 100,
+        label: "PQC Ready",
+        summary: "The default handshake negotiated hybrid post-quantum key exchange. Legacy protocol support was not measured.",
+        drop, upgrade, later, fine,
+      };
+    }
+    return {
+      grade: "C",
+      score: 40,
+      label: "Not PQC Ready",
+      summary: "The default handshake used classical key exchange only. Enable hybrid post-quantum key exchange.",
+      drop, upgrade, later, fine,
+    };
   }
 
   const oldRejected = v["TLS 1.0"].status === "rejected" && v["TLS 1.1"].status === "rejected";
