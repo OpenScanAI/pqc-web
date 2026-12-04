@@ -68,6 +68,8 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     );
   }
   const query = port === 443 ? host : `${host}:${port}`;
+  // Edge detection does not depend on Radar: start it now.
+  const edgePromise = detectEdge(pin, port);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   let body: { success?: boolean; result?: RadarSupport; errors?: Array<{ message?: string }> };
@@ -90,7 +92,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
   }
 
   const unmeasured: VersionResult = { status: "unmeasured" };
-  const edge = await detectEdge(pin, port);
+  const edge = await edgePromise;
   const bugs = Object.entries(r.bugs ?? {})
     .filter(([, v]) => v)
     .map(([k]) => k);
@@ -118,6 +120,11 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
 }
 
 const TIMEOUT_MS = 9000;
+// Edge detection only reads response headers. /robots.txt is a static file on
+// almost every site; "/" often renders a dynamic page and took over 1 s on
+// github.com, which was most of a scan's time.
+const EDGE_PATH = "/robots.txt";
+const EDGE_TIMEOUT_MS = 3000;
 const PQ_GROUPS = ["X25519MLKEM768", "MLKEM768", "X25519Kyber768Draft00"];
 
 function isPqGroup(group?: string): boolean {
@@ -259,10 +266,10 @@ function headPinned(pin: Pinned, port: number): Promise<Headers> {
         servername: pin.host,
         port,
         method: "HEAD",
-        path: "/",
+        path: EDGE_PATH,
         headers: { host: port === 443 ? pin.host : `${pin.host}:${port}` },
         rejectUnauthorized: false,
-        timeout: 10000,
+        timeout: EDGE_TIMEOUT_MS,
       },
       (res) => {
         const h = new Headers();
@@ -283,9 +290,9 @@ async function edgeHeaders(pin: Pinned, port: number): Promise<Headers> {
   if (!isWorkersRuntime()) return headPinned(pin, port);
   // Workers fetch() cannot reach private address ranges, and the Workers
   // runtime has no way to pin an address, so a plain fetch is safe here.
-  const url = port === 443 ? `https://${pin.host}` : `https://${pin.host}:${port}`;
+  const url = (port === 443 ? `https://${pin.host}` : `https://${pin.host}:${port}`) + EDGE_PATH;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), EDGE_TIMEOUT_MS);
   try {
     const res = await fetch(url, { method: "HEAD", redirect: "manual", signal: controller.signal });
     return res.headers;
@@ -331,7 +338,8 @@ export async function resolvePublic(
 /** The target was refused before any connection (bad name or private address). */
 export class TargetRefusedError extends Error {}
 
-export async function scan(rawTarget: string): Promise<ScanResult> {
+/** Normalize user input ("https://Example.com:8443/path") to host and port. */
+export function parseTarget(rawTarget: string): { host: string; port: number; target: string } {
   const cleaned = rawTarget
     .trim()
     .toLowerCase()
@@ -347,7 +355,11 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
       port = parseInt(p, 10);
     }
   }
-  const target = `${host}:${port}`;
+  return { host, port, target: `${host}:${port}` };
+}
+
+export async function scan(rawTarget: string): Promise<ScanResult> {
+  const { host, port, target } = parseTarget(rawTarget);
 
   const resolution = await resolvePublic(host);
   if (!resolution.ok || !resolution.addresses) {
@@ -357,14 +369,13 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
 
   if (isWorkersRuntime()) return radarScan(pin, port, target);
 
-  const [v10, v11, v12, v13] = await Promise.all([
+  // All probes are independent: run them in one round, not two.
+  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
     probeVersion(pin, port, "TLSv1"),
     probeVersion(pin, port, "TLSv1.1"),
     probeVersion(pin, port, "TLSv1.2"),
     probeVersion(pin, port, "TLSv1.3"),
-  ]);
 
-  const [handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
     probeHandshake(pin, port),
     probeHandshake(pin, port, "X25519"),
     probeHandshake(pin, port, "X25519MLKEM768"),
