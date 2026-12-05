@@ -20,24 +20,27 @@ const TIER_STYLE: Record<QsafeChain["tier"], { bg: string; text: string; label: 
 };
 
 export default function QsafeScorecard({ target }: { target: string }) {
-  const [data, setData] = useState<QsafeResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<QsafeResponse | null | undefined>(undefined);
 
   const chainId = findChainId(target);
 
   useEffect(() => {
-    if (!chainId) {
-      setLoading(false);
-      return;
-    }
+    if (!chainId) return;
+    let cancelled = false;
     fetch(`/api/qsafe?chain=${chainId}`)
       .then((res) => res.json())
-      .then((d: QsafeResponse) => setData(d))
-      .catch(() => setData(null))
-      .finally(() => setLoading(false));
+      .then((d: QsafeResponse) => {
+        if (!cancelled) setData(d);
+      })
+      .catch(() => {
+        if (!cancelled) setData(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [chainId]);
 
-  if (!chainId || loading || !data?.ok) return null;
+  if (!chainId || data === undefined || !data?.ok) return null;
   const chain = data.chains[0];
   if (!chain) return null;
 

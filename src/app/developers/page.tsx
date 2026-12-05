@@ -142,7 +142,7 @@ Content-Type: application/json
               <li className="mb-2"><code>compare_scans</code> - compare two stored scans and list what changed.</li>
               <li className="mb-2"><code>explain_finding</code> - explain a PQA rule ID.</li>
               <li className="mb-2"><code>get_qsafe_index</code> - list PQ Chain Scorecard blockchain quantum-security rankings.</li>
-              <li className="mb-2"><code>get_chain_score</code> - get a single chain's PQ Chain Scorecard score.</li>
+              <li className="mb-2"><code>get_chain_score</code> - get a single chain&apos;s PQ Chain Scorecard score.</li>
             </ul>
           </Section>
 
