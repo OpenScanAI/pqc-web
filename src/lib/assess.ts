@@ -1,6 +1,7 @@
 // Readiness classification from a ScanResult.
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
+import { isCompositeSignature, isPqSignature } from "./cert";
 
 export interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -72,10 +73,14 @@ export function assess(scan: ScanResult): Assessment {
     );
   }
 
-  const sig = scan.certSig.toLowerCase();
-  if (sig.includes("rsa") || sig.includes("ecdsa")) {
+  const sig = scan.certSig;
+  if (isPqSignature(sig)) {
+    fine.push(`Certificate signature is ${sig}, a post-quantum algorithm.`);
+  } else if (isCompositeSignature(sig)) {
+    fine.push(`Certificate signature is ${sig}, a composite classical/post-quantum algorithm.`);
+  } else if (sig && /rsa|ecdsa/i.test(sig)) {
     later.push(
-      `Certificate signature is ${scan.certSig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`
+      `Certificate signature is ${sig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`
     );
   }
 
