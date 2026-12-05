@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { EthpqData, EthpqContributor, EthpqResult, EthpqTrack, EthpqActivityRow, EthpqBounty } from "@/lib/ethpq";
 
@@ -32,13 +33,13 @@ function githubAvatar(login: string, size = 40): string {
   return `https://github.com/${login}.png?size=${size}`;
 }
 
-const ETHPQ_BASE = "https://ethpq.org/app/#";
+const ETHPQ_BASE = "/ethpq";
 
 const TRACK_URLS: Record<string, string> = {
-  "post-quantum-signatures": `${ETHPQ_BASE}/problems/post-quantum-signatures`,
-  "keccak-proving": `${ETHPQ_BASE}/problems/keccak-proving`,
-  "pq-evm-blueprints": `${ETHPQ_BASE}/problems/pq-evm-blueprints`,
-  "verified-ethereum": `${ETHPQ_BASE}/problems/verified-ethereum`,
+  "post-quantum-signatures": `${ETHPQ_BASE}/tracks/post-quantum-signatures`,
+  "keccak-proving": `${ETHPQ_BASE}/tracks/keccak-proving`,
+  "pq-evm-blueprints": `${ETHPQ_BASE}/tracks/pq-evm-blueprints`,
+  "verified-ethereum": `${ETHPQ_BASE}/tracks/verified-ethereum`,
 };
 
 function contributionUrl(trackSlug: string, id: string): string {
@@ -85,15 +86,19 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
       {tab === "bounties" && <BountiesTab bounty={bounty} />}
 
       <p className="text-xs text-[var(--text-muted)]">
-        Data sourced from{" "}
+        Mirrored from{" "}
         <a href="https://ethpq.org/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
           ethpq.org
         </a>{" "}
         and{" "}
         <a href="https://pnp.fun/ethereum-pq/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
           pnp.fun/ethereum-pq
-        </a>{" "}
-        public feeds.
+        </a>
+        . See the full{" "}
+        <Link href="/ethpq" className="text-[var(--accent)] hover:underline">
+          research hub
+        </Link>{" "}
+        for dedicated pages.
       </p>
     </div>
   );
@@ -140,22 +145,15 @@ function OverviewTab({ stats, bounty, tracks }: { stats: EthpqData["stats"]; bou
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">Track breakdown</h3>
-          <a
-            href={`${ETHPQ_BASE}/leaderboard?track=ethereum-pq`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs text-[var(--accent)] hover:underline"
-          >
+          <Link href={`${ETHPQ_BASE}/leaderboard`} className="text-xs text-[var(--accent)] hover:underline">
             View leaderboard →
-          </a>
+          </Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {tracks.map((t) => (
-            <a
+            <Link
               key={t.slug}
-              href={TRACK_URLS[t.slug] ?? `${ETHPQ_BASE}/problems/${t.slug}`}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={TRACK_URLS[t.slug] ?? `${ETHPQ_BASE}/tracks/${t.slug}`}
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 transition hover:border-[var(--accent)]"
             >
               <p className="text-sm font-semibold capitalize">{t.label}</p>
@@ -164,7 +162,7 @@ function OverviewTab({ stats, bounty, tracks }: { stats: EthpqData["stats"]; bou
                 <span>{t.creditedProofs} credited</span>
                 <span>{t.researchers} researchers</span>
               </div>
-            </a>
+            </Link>
           ))}
         </div>
       </div>
@@ -183,14 +181,12 @@ function TracksTab({ tracks }: { tracks: EthpqTrack[] }) {
               <h3 className="text-lg font-semibold capitalize">{t.label}</h3>
               <p className="text-xs text-[var(--text-muted)]">{t.slug}</p>
             </div>
-            <a
-              href={TRACK_URLS[t.slug] ?? `${ETHPQ_BASE}/problems/${t.slug}`}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={TRACK_URLS[t.slug] ?? `${ETHPQ_BASE}/tracks/${t.slug}`}
               className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
               Open track →
-            </a>
+            </Link>
           </div>
           <div className="mt-4 grid grid-cols-3 gap-3">
             <StatBoxSmall label="Submissions" value={t.submissions} />
@@ -330,14 +326,12 @@ function ProofsTab({ results }: { results: EthpqResult[] }) {
               )}
               <span className="ml-auto text-xs text-[var(--text-muted)]">{formatDate(r.submittedAt)}</span>
             </div>
-            <a
+            <Link
               href={contributionUrl(r.trackSlug, r.id)}
-              target="_blank"
-              rel="noopener noreferrer"
               className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
             >
               {r.title}
-            </a>
+            </Link>
             <div className="mt-2 flex items-center gap-2">
               <Image
                 src={githubAvatar(r.login, 24)}
@@ -373,14 +367,12 @@ function ActivityTab({ activity }: { activity: EthpqActivityRow[] }) {
           className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
         >
           <div>
-            <a
+            <Link
               href={contributionUrl(row.trackSlug, row.id)}
-              target="_blank"
-              rel="noopener noreferrer"
               className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
             >
               {row.id}
-            </a>
+            </Link>
             <p className="text-xs text-[var(--text-muted)]">
               {row.track} · author {row.author}
             </p>
