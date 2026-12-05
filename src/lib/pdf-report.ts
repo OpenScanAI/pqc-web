@@ -27,6 +27,7 @@ export interface ReportData {
   handshake?: { ok: boolean; protocol?: string; cipher?: string; group?: string };
   classicalOnly?: { ok: boolean; measured?: boolean };
   hybridOnly?: { ok: boolean; measured?: boolean };
+  interop?: { hrr: boolean | null; splitClientHello: boolean | null; unknownKeyshare: boolean | null };
   certSig?: string;
   issuer?: string;
   validTo?: string;
@@ -223,6 +224,12 @@ export function buildPdf(data: ReportData): Blob {
     probeText(data.hybridOnly, "X25519MLKEM768"),
     "Client forced to offer only X25519MLKEM768"
   );
+  if (data.interop) {
+    const fmt = (v: boolean | null) => (v === null ? "not measured" : v ? "yes" : "no");
+    keyValue("HelloRetryRequest", fmt(data.interop.hrr), "Needed for hybrid group agreement");
+    keyValue("Large ClientHello", fmt(data.interop.splitClientHello), ">1500 byte ClientHello");
+    keyValue("Unknown key share", fmt(data.interop.unknownKeyshare), "Server rejects unknown key share");
+  }
   keyValue("Certificate signature", data.certSig || "unknown", "Read from certificate DER signature OID");
   keyValue("Issuer", data.issuer || "unknown");
   keyValue("Certificate valid to", data.validTo || "unknown");

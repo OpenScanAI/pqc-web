@@ -79,6 +79,16 @@ export function assess(scan: ScanResult): Assessment {
     );
   }
 
+  if (scan.interop.hrr === true) {
+    later.push("The server needs a HelloRetryRequest to agree on the hybrid key exchange. This adds one round trip but does not affect security.");
+  }
+  if (scan.interop.splitClientHello === false) {
+    drop.push("The server or a middlebox fails on a large/split ClientHello. This can break PQ TLS for some clients.");
+  }
+  if (scan.interop.unknownKeyshare === true) {
+    drop.push("The server rejects an unknown key share, which can cause interoperability problems with PQ-capable clients.");
+  }
+
   if (scan.source === "radar") {
     // Only the default key exchange was measured. Grade on that alone and
     // say what was not checked.

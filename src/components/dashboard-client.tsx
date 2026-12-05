@@ -25,6 +25,7 @@ interface ScanResponse {
   handshake?: { ok: boolean; protocol?: string; cipher?: string; group?: string };
   classicalOnly?: { ok: boolean; measured?: boolean };
   hybridOnly?: { ok: boolean; measured?: boolean };
+  interop?: { hrr: boolean | null; splitClientHello: boolean | null; unknownKeyshare: boolean | null };
   certSig?: string;
   issuer?: string;
   validTo?: string;
@@ -251,6 +252,13 @@ export default function DashboardClient() {
             <EvidenceRow label="Issuer" value={result.issuer || "unknown"} />
             <EvidenceRow label="Certificate valid to" value={result.validTo || "unknown"} />
             <EvidenceRow label="Edge" value={result.edge || "unknown"} note="HTTP response headers" />
+            {result.interop && (
+              <>
+                <EvidenceRow label="HelloRetryRequest" value={result.interop.hrr === null ? "not measured" : result.interop.hrr ? "needed" : "not needed"} />
+                <EvidenceRow label="Large ClientHello" value={result.interop.splitClientHello === null ? "not measured" : result.interop.splitClientHello ? "ok" : "fails"} />
+                <EvidenceRow label="Unknown key share" value={result.interop.unknownKeyshare === null ? "not measured" : result.interop.unknownKeyshare ? "rejected" : "tolerated"} />
+              </>
+            )}
           </div>
 
           {/* Findings + remediation */}
