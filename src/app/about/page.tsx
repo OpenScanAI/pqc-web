@@ -32,8 +32,8 @@ export default function AboutPage() {
           <h2 className="pt-4 text-xl font-semibold tracking-[-0.01em] text-[var(--text)]">Source</h2>
           <p>
             The full codebase is public at{" "}
-            <a href="https://github.com/OpenScanAI/pqc-web" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
-              github.com/OpenScanAI/pqc-web
+            <a href="https://github.com/XDCIndia/pqc-web" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+              github.com/XDCIndia/pqc-web
             </a>
             . Issues and contributions are welcome.
           </p>
