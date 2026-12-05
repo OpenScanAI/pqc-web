@@ -29,6 +29,7 @@ interface ScanResponse {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  groups?: Record<string, "accepted" | "rejected" | "unmeasured">;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -252,6 +253,43 @@ export default function DashboardClient() {
             <EvidenceRow label="Certificate valid to" value={result.validTo || "unknown"} />
             <EvidenceRow label="Edge" value={result.edge || "unknown"} note="HTTP response headers" />
           </div>
+
+          {/* Key exchange groups */}
+          {result.groups && Object.keys(result.groups).length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Key exchange groups</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-left text-[var(--text-muted)]">
+                      <th className="pb-2 font-medium">Group</th>
+                      <th className="pb-2 text-right font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(result.groups).map(([group, status]) => (
+                      <tr key={group} className="border-b border-[var(--border)] last:border-0">
+                        <td className="py-2 font-mono text-xs">{group}</td>
+                        <td className="py-2 text-right">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              status === "accepted"
+                                ? "bg-emerald-400/15 text-emerald-300"
+                                : status === "rejected"
+                                  ? "bg-red-400/15 text-red-300"
+                                  : "bg-slate-400/15 text-slate-300"
+                            }`}
+                          >
+                            {status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Findings + remediation */}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">

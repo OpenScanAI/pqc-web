@@ -79,6 +79,12 @@ export function assess(scan: ScanResult): Assessment {
     );
   }
 
+  if (scan.groups && scan.groups.MLKEM1024 === "rejected") {
+    later.push(
+      "ML-KEM-1024 is not offered. NSA CNSA 2.0 requires ML-KEM-1024 for high-assurance post-quantum key exchange."
+    );
+  }
+
   if (scan.source === "radar") {
     // Only the default key exchange was measured. Grade on that alone and
     // say what was not checked.
