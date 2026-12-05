@@ -79,6 +79,16 @@ export function assess(scan: ScanResult): Assessment {
     );
   }
 
+  if (scan.cert.keyType) {
+    fine.push(`Certificate public key: ${scan.cert.keyType} ${scan.cert.keyBits}-bit.`);
+  }
+  if (!scan.cert.chainValid && scan.cert.chainError) {
+    drop.push(`Certificate chain: ${scan.cert.chainError}`);
+  }
+  if (scan.cert.daysLeft !== null && scan.cert.daysLeft < 30) {
+    drop.push(`Certificate expires in ${scan.cert.daysLeft} days. Renew it soon.`);
+  }
+
   if (scan.source === "radar") {
     // Only the default key exchange was measured. Grade on that alone and
     // say what was not checked.

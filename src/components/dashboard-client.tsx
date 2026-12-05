@@ -28,6 +28,7 @@ interface ScanResponse {
   certSig?: string;
   issuer?: string;
   validTo?: string;
+  cert?: { keyType?: string; keyBits?: number; sigAlg?: string; chainValid?: boolean; chainError?: string; daysLeft?: number | null };
   edge?: string;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
@@ -250,6 +251,14 @@ export default function DashboardClient() {
             <EvidenceRow label="Certificate signature" value={result.certSig || "unknown"} note="DER signature OID" />
             <EvidenceRow label="Issuer" value={result.issuer || "unknown"} />
             <EvidenceRow label="Certificate valid to" value={result.validTo || "unknown"} />
+            {result.cert && (
+              <>
+                <EvidenceRow label="Certificate key" value={`${result.cert.keyType || "unknown"} ${result.cert.keyBits || 0}-bit`} />
+                <EvidenceRow label="Certificate signature alg" value={result.cert.sigAlg || "unknown"} />
+                <EvidenceRow label="Certificate chain" value={result.cert.chainValid ? "valid" : result.cert.chainError || "invalid"} />
+                <EvidenceRow label="Certificate expires in" value={result.cert.daysLeft === null ? "unknown" : `${result.cert.daysLeft} days`} />
+              </>
+            )}
             <EvidenceRow label="Edge" value={result.edge || "unknown"} note="HTTP response headers" />
           </div>
 

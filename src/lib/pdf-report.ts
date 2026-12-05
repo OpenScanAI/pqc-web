@@ -30,6 +30,7 @@ export interface ReportData {
   certSig?: string;
   issuer?: string;
   validTo?: string;
+  cert?: { keyType?: string; keyBits?: number; sigAlg?: string; chainValid?: boolean; chainError?: string; daysLeft?: number | null };
   edge?: string;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
@@ -226,6 +227,12 @@ export function buildPdf(data: ReportData): Blob {
   keyValue("Certificate signature", data.certSig || "unknown", "Read from certificate DER signature OID");
   keyValue("Issuer", data.issuer || "unknown");
   keyValue("Certificate valid to", data.validTo || "unknown");
+  if (data.cert) {
+    keyValue("Certificate key", `${data.cert.keyType || "unknown"} ${data.cert.keyBits || 0}-bit`);
+    keyValue("Certificate signature alg", data.cert.sigAlg || "unknown");
+    keyValue("Certificate chain", data.cert.chainValid ? "valid" : data.cert.chainError || "invalid");
+    keyValue("Certificate expires in", data.cert.daysLeft === null ? "unknown" : `${data.cert.daysLeft} days`);
+  }
   keyValue("Edge", data.edge || "unknown", "HTTP response headers");
   y += 4;
 
