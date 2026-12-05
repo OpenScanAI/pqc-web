@@ -36,41 +36,10 @@ export interface EthpqTrack {
   researchers: number;
 }
 
-export interface EthpqBountyChallenge {
-  key: string;
-  number: number;
-  title: string;
-  amountUsd: number;
-  repositories: string[];
-}
-
-export interface EthpqBounty {
-  title: string;
-  operator: string;
-  organization: string;
-  initiativeUrl: string;
-  totalReferencePoolUsd: number;
-  challenges: EthpqBountyChallenge[];
-  coSponsorshipTiers: {
-    tierId: string;
-    name: string;
-    minCommitmentUsd: number;
-    recommendedCommitmentUsd: number;
-  }[];
-  settlement: {
-    ledgerContract: string;
-    chainId: number;
-    leanToolchain: string;
-    leanCommit: string;
-  };
-  antiGamingRules: Record<string, boolean | number | string>;
-}
-
 export interface EthpqStats {
   contributors: number;
   proofs: number;
   submissions: number;
-  bountyPoolUsd: number;
   complete: number;
   pending: number;
   formal: number;
@@ -84,13 +53,11 @@ export interface EthpqData {
   allResults: EthpqResult[];
   activity: EthpqActivityRow[];
   tracks: EthpqTrack[];
-  bounty: EthpqBounty | null;
   error?: string;
 }
 
 const ACTIVITY_URL = "https://pnp.fun/ethereum-pq/activity.json";
 const PROGRESS_URL = "https://pnp.fun/ethereum-pq/progress.json";
-const BOUNTIES_URL = "https://pnp.fun/ethereum-pq/bounties.json";
 
 export const ETHPQ_TRACK_REPOS: Record<string, string> = {
   "post-quantum-signatures": "MuncleUscles/post-quantum-signatures",
@@ -111,36 +78,18 @@ function formatTrack(track: string): string {
   return track.replace(/-/g, " ");
 }
 
-function parseBountyChallenges(challenges?: unknown[]): EthpqBountyChallenge[] {
-  if (!Array.isArray(challenges)) return [];
-  return challenges.map((c) => ({
-    key: String((c as { id?: string }).id ?? ""),
-    number: Number((c as { number?: number }).number ?? 0),
-    title: String((c as { title?: string }).title ?? ""),
-    amountUsd: Number((c as { allocationUsd?: number }).allocationUsd ?? 0),
-    repositories: Array.isArray((c as { repositories?: string[] }).repositories)
-      ? (c as { repositories: string[] }).repositories
-      : [],
-  }));
-}
-
 export async function getEthpqData(): Promise<EthpqData> {
   try {
-    const [activityRes, progressRes, bountiesRes] = await Promise.all([
+    const [activityRes, progressRes] = await Promise.all([
       fetch(ACTIVITY_URL, { next: { revalidate: 3600 } }).catch(() => null),
       fetch(PROGRESS_URL, { next: { revalidate: 3600 } }).catch(() => null),
-      fetch(BOUNTIES_URL, { next: { revalidate: 3600 } }).catch(() => null),
     ]);
 
-    if (!activityRes || !progressRes || !bountiesRes) {
+    if (!activityRes || !progressRes) {
       throw new Error("One or more ethpq endpoints failed.");
     }
 
-    const [activity, progress, bounties] = (await Promise.all([
-      activityRes.json(),
-      progressRes.json(),
-      bountiesRes.json(),
-    ])) as [unknown, unknown, unknown];
+    const [activity, progress] = (await Promise.all([activityRes.json(), progressRes.json()])) as [unknown, unknown];
 
     const activityTracks =
       activity && typeof activity === "object" && "tracks" in activity
@@ -228,72 +177,25 @@ export async function getEthpqData(): Promise<EthpqData> {
     const pending =
       progress && typeof progress === "object" && "pending" in progress ? Number((progress as { pending?: number }).pending) : 0;
 
-    const bounty =
-      bounties && typeof bounties === "object"
-        ? (bounties as {
-            title?: string;
-            operator?: { handle?: string; organization?: string; initiativeUrl?: string };
-            referencePoolSummary?: {
-              totalReferencePoolUsd?: number;
-              challengeAllocationsUsd?: Record<string, number>;
-            };
-            challenges?: unknown[];
-            coSponsorshipTiers?: Array<{
-              tierId: string;
-              name: string;
-              minCommitmentUsd: number;
-              recommendedCommitmentUsd: number;
-            }>;
-            settlementMechanics?: {
-              ledgerContract?: string;
-              chainId?: number;
-              leanToolchain?: string;
-              leanCommit?: string;
-            };
-            antiGamingRules?: Record<string, boolean | number | string>;
-          })
-        : null;
-
-    const bountyData: EthpqBounty | null = bounty
-      ? {
-          title: bounty.title ?? "Ethereum Post-Quantum Bounty Program",
-          operator: bounty.operator?.handle ?? "pnp.fun",
-          organization: bounty.operator?.organization ?? "pnp.fun",
-          initiativeUrl: bounty.operator?.initiativeUrl ?? "https://pnp.fun/ethereum-pq/",
-          totalReferencePoolUsd: bounty.referencePoolSummary?.totalReferencePoolUsd ?? 0,
-          challenges: parseBountyChallenges(bounty.challenges),
-          coSponsorshipTiers: Array.isArray(bounty.coSponsorshipTiers) ? bounty.coSponsorshipTiers : [],
-          settlement: {
-            ledgerContract: bounty.settlementMechanics?.ledgerContract ?? "ResearchV5",
-            chainId: bounty.settlementMechanics?.chainId ?? 61999,
-            leanToolchain: bounty.settlementMechanics?.leanToolchain ?? "lean4:4.36.0",
-            leanCommit: bounty.settlementMechanics?.leanCommit ?? "",
-          },
-          antiGamingRules: bounty.antiGamingRules ?? {},
-        }
-      : null;
-
     const stats: EthpqStats = {
       contributors: authorIds.size || contributors.length,
       proofs: season0.proofs ?? 0,
       submissions: season0.submissions ?? 0,
-      bountyPoolUsd: bountyData?.totalReferencePoolUsd ?? 0,
       complete,
       pending,
       formal: allResults.filter((r) => r.formal).length,
     };
 
-    return { ok: true, stats, contributors, recentResults, allResults, activity: activityRows.slice(0, 50), tracks, bounty: bountyData };
+    return { ok: true, stats, contributors, recentResults, allResults, activity: activityRows.slice(0, 50), tracks };
   } catch (err) {
     return {
       ok: false,
-      stats: { contributors: 0, proofs: 0, submissions: 0, bountyPoolUsd: 0, complete: 0, pending: 0, formal: 0 },
+      stats: { contributors: 0, proofs: 0, submissions: 0, complete: 0, pending: 0, formal: 0 },
       contributors: [],
       recentResults: [],
       allResults: [],
       activity: [],
       tracks: [],
-      bounty: null,
       error: err instanceof Error ? err.message : "Failed to load ethpq data.",
     };
   }

@@ -16,6 +16,5 @@ export async function GET() {
     allResults: data.allResults,
     activity: data.activity,
     tracks: data.tracks,
-    bounty: data.bounty,
   });
 }

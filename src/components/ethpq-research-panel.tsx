@@ -4,13 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { getContributionGithubUrl } from "@/lib/ethpq";
-import type { EthpqData, EthpqContributor, EthpqResult, EthpqTrack, EthpqActivityRow, EthpqBounty } from "@/lib/ethpq";
+import type { EthpqData, EthpqContributor, EthpqResult, EthpqTrack, EthpqActivityRow } from "@/lib/ethpq";
 
 interface EthpqResearchPanelProps {
   data: EthpqData;
 }
 
-type Tab = "overview" | "tracks" | "contributors" | "proofs" | "activity" | "bounties";
+type Tab = "overview" | "tracks" | "contributors" | "proofs" | "activity";
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: "Overview",
@@ -18,12 +18,7 @@ const TAB_LABELS: Record<Tab, string> = {
   contributors: "Contributors",
   proofs: "Proofs",
   activity: "Activity",
-  bounties: "Bounties",
 };
-
-function formatUsd(n: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
-}
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -58,7 +53,7 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
     );
   }
 
-  const { stats, contributors, allResults, activity, tracks, bounty } = data;
+  const { stats, contributors, allResults, activity, tracks } = data;
 
   return (
     <div className="space-y-6">
@@ -79,12 +74,11 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
         ))}
       </div>
 
-      {tab === "overview" && <OverviewTab stats={stats} bounty={bounty} tracks={tracks} />}
+      {tab === "overview" && <OverviewTab stats={stats} tracks={tracks} />}
       {tab === "tracks" && <TracksTab tracks={tracks} />}
       {tab === "contributors" && <ContributorsTab contributors={contributors} />}
       {tab === "proofs" && <ProofsTab results={allResults} />}
       {tab === "activity" && <ActivityTab activity={activity} />}
-      {tab === "bounties" && <BountiesTab bounty={bounty} />}
 
       <p className="text-xs text-[var(--text-muted)]">
         Mirrored from{" "}
@@ -105,18 +99,17 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
   );
 }
 
-function OverviewTab({ stats, bounty, tracks }: { stats: EthpqData["stats"]; bounty: EthpqData["bounty"]; tracks: EthpqTrack[] }) {
+function OverviewTab({ stats, tracks }: { stats: EthpqData["stats"]; tracks: EthpqTrack[] }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatBox label="Researchers" value={stats.contributors} />
         <StatBox label="Credited proofs" value={stats.proofs} />
         <StatBox label="Submissions" value={stats.submissions} />
-        <StatBox label="Bounty pool" value={formatUsd(stats.bountyPoolUsd)} />
+        <StatBox label="Complete" value={stats.complete} />
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatBox label="Complete" value={stats.complete} />
         <StatBox label="Pending review" value={stats.pending} />
         <StatBox label="Formal proofs" value={stats.formal} />
         <StatBox label="Tracks" value={tracks.length} />
@@ -129,18 +122,6 @@ function OverviewTab({ stats, bounty, tracks }: { stats: EthpqData["stats"]; bou
           checked in Lean, judged by a GenLayer validator jury, and credited onchain. The scorecard below links this
           research progress to the chains that depend on it.
         </p>
-        {bounty && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">Active program</p>
-              <p className="text-sm text-[var(--text)]">{bounty.title}</p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">Operated by</p>
-              <p className="text-sm text-[var(--text)]">{bounty.operator}</p>
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
@@ -412,99 +393,6 @@ function ActivityTab({ activity }: { activity: EthpqActivityRow[] }) {
           </div>
         </div>
       ))}
-    </div>
-  );
-}
-
-function BountiesTab({ bounty }: { bounty: EthpqBounty | null }) {
-  if (!bounty) return <Empty>No bounty data available.</Empty>;
-  return (
-    <div className="space-y-5">
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">Active program</p>
-        <h3 className="mt-1 text-lg font-semibold">{bounty.title}</h3>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Operated by {bounty.operator} ({bounty.organization})
-        </p>
-        <p className="mt-3 text-3xl font-bold text-[var(--accent)]">{formatUsd(bounty.totalReferencePoolUsd)}</p>
-        <a
-          href={bounty.initiativeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 inline-block text-sm text-[var(--accent)] hover:underline"
-        >
-          Visit program page →
-        </a>
-      </div>
-
-      <div className="space-y-3">
-        {bounty.challenges.map((ch) => (
-          <div key={ch.key} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">
-                  Challenge {ch.number}
-                </p>
-                <h4 className="mt-1 font-semibold">{ch.title}</h4>
-              </div>
-              <p className="text-xl font-bold text-[var(--accent)]">{formatUsd(ch.amountUsd)}</p>
-            </div>
-            {ch.repositories.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {ch.repositories.map((repo) => (
-                  <a
-                    key={repo}
-                    href={`https://github.com/${repo}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                  >
-                    {repo}
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {bounty.coSponsorshipTiers.length > 0 && (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-          <h4 className="mb-3 text-sm font-semibold">Co-sponsorship tiers</h4>
-          <div className="space-y-3">
-            {bounty.coSponsorshipTiers.map((tier) => (
-              <div key={tier.tierId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="font-medium">{tier.name}</span>
-                <span className="text-xs text-[var(--text-muted)]">
-                  min {formatUsd(tier.minCommitmentUsd)} · recommended {formatUsd(tier.recommendedCommitmentUsd)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-        <h4 className="mb-3 text-sm font-semibold">Settlement mechanics</h4>
-        <dl className="grid gap-2 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">Ledger contract</dt>
-            <dd className="font-mono">{bounty.settlement.ledgerContract}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">Chain ID</dt>
-            <dd className="font-mono">{bounty.settlement.chainId}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">Lean toolchain</dt>
-            <dd className="font-mono">{bounty.settlement.leanToolchain}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-[0.1em] text-[var(--text-muted)]">Lean commit</dt>
-            <dd className="truncate font-mono">{bounty.settlement.leanCommit}</dd>
-          </div>
-        </dl>
-      </div>
     </div>
   );
 }

@@ -7,10 +7,6 @@ import Link from "next/link";
 export const metadata = { title: "Ethereum Post-Quantum Research - PQCScanX" };
 export const revalidate = 3600;
 
-function formatUsd(n: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
-}
-
 export default async function EthpqPage() {
   const data = await getEthpqData();
 
@@ -28,7 +24,7 @@ export default async function EthpqPage() {
     );
   }
 
-  const { stats, tracks, contributors, recentResults, bounty } = data;
+  const { stats, tracks, contributors, recentResults } = data;
 
   return (
     <div className="min-h-[100dvh]">
@@ -51,7 +47,13 @@ export default async function EthpqPage() {
           <StatBox label="Researchers" value={stats.contributors} />
           <StatBox label="Credited proofs" value={stats.proofs} />
           <StatBox label="Submissions" value={stats.submissions} />
-          <StatBox label="Bounty pool" value={formatUsd(stats.bountyPoolUsd)} />
+          <StatBox label="Complete" value={stats.complete} />
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <StatBox label="Pending review" value={stats.pending} />
+          <StatBox label="Formal proofs" value={stats.formal} />
+          <StatBox label="Tracks" value={tracks.length} />
         </div>
 
         <div className="mt-12 grid gap-6 lg:grid-cols-2">
@@ -111,21 +113,6 @@ export default async function EthpqPage() {
             ))}
           </div>
         </section>
-
-        {bounty && (
-          <section className="mt-12 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.15em] text-[var(--text-muted)]">Active bounty program</p>
-                <h2 className="mt-1 text-lg font-semibold">{bounty.title}</h2>
-              </div>
-              <Link href="/ethpq/bounties" className="text-xs text-[var(--accent)] hover:underline">
-                View bounties →
-              </Link>
-            </div>
-            <p className="mt-3 text-3xl font-bold text-[var(--accent)]">{formatUsd(bounty.totalReferencePoolUsd)}</p>
-          </section>
-        )}
       </main>
       <Footer />
     </div>
