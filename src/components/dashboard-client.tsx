@@ -193,7 +193,7 @@ export default function DashboardClient() {
             </div>
           </div>
 
-          {/* PQ Chain Scorecard */}
+          {/* QSAFE chain scorecard */}
           <QsafeScorecard target={result.target ?? ""} />
 
           {/* Previous comparison */}

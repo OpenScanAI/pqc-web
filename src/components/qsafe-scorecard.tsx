@@ -50,8 +50,8 @@ export default function QsafeScorecard({ target }: { target: string }) {
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
       <div className="mb-4 flex items-start justify-between">
         <div>
-          <h3 className="text-lg font-semibold tracking-[-0.01em]">{chain.name} PQ Chain Scorecard</h3>
-          <p className="text-sm text-[var(--text-muted)]">Blockchain-layer posture from the PQ Chain Scorecard</p>
+          <h3 className="text-lg font-semibold tracking-[-0.01em]">{chain.name} QSAFE score</h3>
+          <p className="text-sm text-[var(--text-muted)]">Blockchain-layer posture from the QSAFE Index</p>
         </div>
         <Link href="/blockchains" className="text-sm text-[var(--accent)] hover:underline">
           Leaderboard →

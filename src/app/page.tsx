@@ -81,7 +81,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* PQ Chain Scorecard widget */}
+        {/* QSAFE widget */}
         <section className="mx-auto max-w-[1400px] px-6 pb-12">
           <QsafeWidget />
         </section>

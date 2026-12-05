@@ -1,4 +1,4 @@
-// Stale-while-revalidate cache for PQ Chain Scorecard rankings.
+// Stale-while-revalidate cache for QSAFE rankings.
 //
 // The data source is a static Vercel bundle, so a long TTL is fine. If the
 // cached value is older than TTL_SECONDS we still serve it immediately and
