@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { QsafeChain, QsafeTier } from "@/lib/qsafe";
-import { buildChainXShareUrl } from "@/lib/qsafe-share";
 
 interface QsafeResponse {
   ok: boolean;
@@ -42,10 +41,10 @@ export default function QsafeLeaderboard() {
     fetch("/api/qsafe")
       .then((res) => res.json())
       .then((d: QsafeResponse) => {
-        if (!d.ok) throw new Error(d.error ?? "Failed to load PQ Chain Scorecard data.");
+        if (!d.ok) throw new Error(d.error ?? "Failed to load QSAFE data.");
         setData(d);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load PQ Chain Scorecard data."))
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load QSAFE data."))
       .finally(() => setLoading(false));
   }, []);
 
@@ -94,7 +93,7 @@ export default function QsafeLeaderboard() {
   }
 
   if (loading) {
-    return <p className="text-sm text-[var(--text-muted)]">Loading PQ Chain Scorecard…</p>;
+    return <p className="text-sm text-[var(--text-muted)]">Loading QSAFE rankings…</p>;
   }
   if (error) {
     return <p className="text-sm text-red-300">{error}</p>;
@@ -190,7 +189,7 @@ export default function QsafeLeaderboard() {
       </div>
 
       <p className="text-xs text-[var(--text-muted)]">
-        Data sourced from <a href="https://qsafe-index.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">PQ Chain Scorecard</a>
+        Data sourced from <a href="https://qsafe-index.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">QSAFE Index</a>
         {data?.meta.fetchedAt && ` · fetched ${new Date(data.meta.fetchedAt).toUTCString()}`}
       </p>
 
@@ -246,17 +245,6 @@ export default function QsafeLeaderboard() {
                 <strong className="block text-[var(--text)]">Roadmap</strong>
                 {selected.roadmap}
               </p>
-              <a
-                href={buildChainXShareUrl(
-                  selected,
-                  typeof window !== "undefined" ? window.location.href : "https://pq.openscan.ai/blockchains"
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
-              >
-                Post this chain on X
-              </a>
             </div>
           </div>
         </div>

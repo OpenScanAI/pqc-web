@@ -2,7 +2,6 @@ import Link from "next/link";
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
 import Reveal from "@/components/reveal";
-import QsafeWidget from "@/components/qsafe-widget";
 import { INTEL_ENTRIES } from "@/lib/intelligence";
 import { ALGORITHMS } from "@/lib/algorithms";
 
@@ -79,11 +78,6 @@ export default function Home() {
               </a>
             </div>
           </div>
-        </section>
-
-        {/* PQ Chain Scorecard widget */}
-        <section className="mx-auto max-w-[1400px] px-6 pb-12">
-          <QsafeWidget />
         </section>
 
         {/* Marquee */}
