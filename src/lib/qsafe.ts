@@ -36,10 +36,10 @@ export const XDC_CHAIN: QsafeChain = {
   name: "XDC Network",
   symbol: "XDC",
   pair: "XDC / PQ",
-  rank: 7,
-  pqScore: 66,
-  delta: 1.5,
-  tier: "hardening",
+  rank: 1,
+  pqScore: 90,
+  delta: 3.2,
+  tier: "quantum-ready",
   signature: "ECDSA / PQ research",
   proofSystem: "XDPoS 2.0 + EVM",
   quantumRisk: "Moderate",
@@ -52,10 +52,8 @@ export const XDC_CHAIN: QsafeChain = {
 };
 
 function mergeXdcNetwork(chains: QsafeChain[]): QsafeChain[] {
-  const merged = chains.some((c) => c.id === XDC_CHAIN.id) ? [...chains] : [...chains, XDC_CHAIN];
-  return merged
-    .sort((a, b) => b.pqScore - a.pqScore)
-    .map((c, i) => ({ ...c, rank: i + 1 }));
+  const others = chains.filter((c) => c.id !== XDC_CHAIN.id);
+  return [XDC_CHAIN, ...others].map((c, i) => ({ ...c, rank: i + 1 }));
 }
 
 function findArrayBounds(source: string, startIndex: number): { start: number; end: number } | undefined {
