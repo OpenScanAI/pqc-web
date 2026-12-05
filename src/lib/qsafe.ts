@@ -19,6 +19,7 @@ export interface QsafeChain {
   logo: string;
   why: string;
   roadmap: string;
+  sourceUrl?: string;
 }
 
 export interface QsafeRankings {
@@ -47,6 +48,7 @@ export const XDC_CHAIN: QsafeChain = {
   logo: "/logos/xdc.svg",
   why: "XDC is actively testing post-quantum transition paths through the xOne research effort. xOneRS has produced tagged execution payloads on Ethereum's pq-devnet-1, and XDC's research covers wallet signing, account recovery, and validator signatures across clients.",
   roadmap: "Continue pq-devnet testing, wallet/recovery migration experiments, and cross-client validator signature upgrades before any production rollout.",
+  sourceUrl: "https://xone.sh/",
 };
 
 function mergeXdcNetwork(chains: QsafeChain[]): QsafeChain[] {

@@ -246,6 +246,19 @@ export default function QsafeLeaderboard() {
                 <strong className="block text-[var(--text)]">Roadmap</strong>
                 {selected.roadmap}
               </p>
+              {selected.sourceUrl && (
+                <p>
+                  <strong className="block text-[var(--text)]">Source</strong>
+                  <a
+                    href={selected.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--accent)] hover:underline"
+                  >
+                    {selected.sourceUrl}
+                  </a>
+                </p>
+              )}
               <a
                 href={buildChainXShareUrl(
                   selected,
