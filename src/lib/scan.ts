@@ -19,12 +19,25 @@ export interface HandshakeResult {
   group?: string;
 }
 
+export interface CertInfo {
+  sig: string;
+  issuer: string;
+  validTo: string;
+  keyType: string;
+  keyBits: number;
+  sigAlg: string;
+  chainValid: boolean;
+  chainError: string;
+  daysLeft: number | null;
+}
+
 export interface ScanResult {
   target: string;
   versions: Record<string, VersionResult>;
   handshake: HandshakeResult;
   classicalOnly: HandshakeResult;
   hybridOnly: HandshakeResult;
+  cert: CertInfo;
   certSig: string;
   issuer: string;
   validTo: string;
@@ -107,6 +120,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     handshake: { ok: true, protocol: "TLSv1.3", group: r.kexName || undefined },
     classicalOnly: { ok: false, measured: false, group: "X25519" },
     hybridOnly: { ok: r.pq, measured: r.pq, group: "X25519MLKEM768" },
+    cert: { sig: "", issuer: "", validTo: "", keyType: "", keyBits: 0, sigAlg: "", chainValid: false, chainError: "", daysLeft: null },
     certSig: "",
     issuer: "",
     validTo: "",
@@ -226,31 +240,87 @@ const SIG_OIDS: Array<[string, number[]]> = [
   ["sha1WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05]],
 ];
 
-async function certInfo(
-  pin: Pinned,
-  port: number
-): Promise<{ sig: string; issuer: string; validTo: string }> {
+async function certInfo(pin: Pinned, port: number): Promise<CertInfo> {
+  const empty: CertInfo = {
+    sig: "",
+    issuer: "",
+    validTo: "",
+    keyType: "",
+    keyBits: 0,
+    sigAlg: "",
+    chainValid: false,
+    chainError: "",
+    daysLeft: null,
+  };
+
   try {
     const socket = await connect(pin, { port });
-    const cert = socket.getPeerCertificate(true);
+    const peerCert = socket.getPeerCertificate(true);
     socket.end();
-    if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
+    if (!peerCert?.raw) return empty;
+
+    const certRecord = peerCert as unknown as Record<string, unknown>;
+    const keyType = certRecord.asymmetricKeyType as string | undefined;
+    const keyBits = certRecord.bits as number | undefined;
+
     let sig = "";
     for (const [name, oid] of SIG_OIDS) {
-      if ((cert.raw as Buffer).includes(Buffer.from(oid))) {
+      if ((peerCert.raw as Buffer).includes(Buffer.from(oid))) {
         sig = name;
         break;
       }
     }
+    const sigAlg = sig || "unknown";
+
     const issuer =
-      cert.issuer && typeof cert.issuer === "object"
-        ? ((cert.issuer as Record<string, string>).O ??
-           (cert.issuer as Record<string, string>).CN ??
+      peerCert.issuer && typeof peerCert.issuer === "object"
+        ? ((peerCert.issuer as Record<string, string>).O ??
+           (peerCert.issuer as Record<string, string>).CN ??
            "")
         : "";
-    return { sig, issuer, validTo: cert.valid_to ?? "" };
+
+    const daysLeft = peerCert.valid_to
+      ? Math.max(0, Math.floor((new Date(peerCert.valid_to).getTime() - Date.now()) / 86400000))
+      : null;
+
+    // Validate the chain in a separate connection.
+    const chainValid = await new Promise<boolean>((resolve) => {
+      const verifySocket = tls.connect(
+        {
+          host: pin.addr,
+          servername: pin.host,
+          port,
+          rejectUnauthorized: true,
+        },
+        () => {
+          verifySocket.end();
+          resolve(true);
+        }
+      );
+      verifySocket.setTimeout(TIMEOUT_MS);
+      verifySocket.once("timeout", () => {
+        verifySocket.destroy();
+        resolve(false);
+      });
+      verifySocket.once("error", (err) => {
+        verifySocket.destroy();
+        resolve(err.code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" || err.code?.startsWith("CERT") || false);
+      });
+    });
+
+    return {
+      sig,
+      issuer,
+      validTo: peerCert.valid_to ?? "",
+      keyType: keyType ?? "unknown",
+      keyBits: keyBits ?? 0,
+      sigAlg,
+      chainValid,
+      chainError: chainValid ? "" : "The certificate chain did not validate against the trust store.",
+      daysLeft,
+    };
   } catch {
-    return { sig: "", issuer: "", validTo: "" };
+    return empty;
   }
 }
 
@@ -412,6 +482,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     handshake,
     classicalOnly,
     hybridOnly,
+    cert,
     certSig: cert.sig,
     issuer: cert.issuer,
     validTo: cert.validTo,

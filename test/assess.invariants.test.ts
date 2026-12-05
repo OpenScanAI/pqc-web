@@ -24,6 +24,7 @@ function* allScans(): Generator<ScanResult> {
       handshake: { ok: group !== undefined, group },
       classicalOnly: { ok: classical },
       hybridOnly: { ok: hybrid },
+      cert: { sig: certSig, issuer: "", validTo: "", keyType: "", keyBits: 0, sigAlg: "", chainValid: true, chainError: "", daysLeft: null },
       certSig, issuer: "", validTo: "", edge, source,
     };
   }
