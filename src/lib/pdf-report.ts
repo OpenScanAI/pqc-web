@@ -11,6 +11,7 @@ interface Assessment {
   upgrade: string[];
   later: string[];
   fine: string[];
+  compliance: Array<{ id: string; framework: string; status: string; failed: string[]; references: string[] }>;
 }
 
 
@@ -296,6 +297,31 @@ export function buildPdf(data: ReportData): Blob {
     ensureSpace(lines.length * 4.5 + 4);
     doc.text(lines, margin, y);
     y += lines.length * 4.5 + 5;
+  }
+
+  // ---------- Compliance ----------
+  if (a.compliance.length) {
+    ensureSpace(a.compliance.length * 14 + 30);
+    heading("Compliance mapping");
+    for (const fw of a.compliance) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(...INK);
+      doc.text(fw.framework, margin, y);
+      y += 5;
+      const statusColor: [number, number, number] =
+        fw.status === "pass" ? [15, 118, 110] : fw.status === "fail" ? [180, 60, 60] : [120, 120, 130];
+      doc.setTextColor(...statusColor);
+      doc.text(fw.status.toUpperCase(), margin + 90, y - 5);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(...BODY);
+      const failed = fw.failed.length ? fw.failed.join("; ") : "All checked rules passed.";
+      const lines = doc.splitTextToSize(failed, width - 90);
+      ensureSpace(lines.length * 4.5 + 4);
+      doc.text(lines, margin, y);
+      y += lines.length * 4.5 + 6;
+    }
   }
 
   // ---------- Grading criteria ----------

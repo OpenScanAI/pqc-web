@@ -1,6 +1,8 @@
 // Readiness classification from a ScanResult.
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
+import { assessCompliance } from "./compliance";
+import type { ComplianceFramework } from "./compliance";
 
 export interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -11,6 +13,7 @@ export interface Assessment {
   upgrade: string[];
   later: string[];
   fine: string[];
+  compliance: ComplianceFramework[];
 }
 
 export function assess(scan: ScanResult): Assessment {
@@ -31,6 +34,7 @@ export function assess(scan: ScanResult): Assessment {
       label: "Unreachable",
       summary: "The TLS endpoint did not respond to the probes.",
       drop, upgrade, later, fine,
+      compliance: assessCompliance(scan),
     };
   }
 
@@ -79,6 +83,8 @@ export function assess(scan: ScanResult): Assessment {
     );
   }
 
+  const compliance = assessCompliance(scan);
+
   if (scan.source === "radar") {
     // Only the default key exchange was measured. Grade on that alone and
     // say what was not checked.
@@ -89,7 +95,7 @@ export function assess(scan: ScanResult): Assessment {
         score: 100,
         label: "PQC Ready",
         summary: "The default handshake negotiated hybrid post-quantum key exchange. Legacy protocol support was not measured.",
-        drop, upgrade, later, fine,
+        drop, upgrade, later, fine, compliance,
       };
     }
     return {
@@ -97,7 +103,7 @@ export function assess(scan: ScanResult): Assessment {
       score: 40,
       label: "Not PQC Ready",
       summary: "The default handshake used classical key exchange only. Enable hybrid post-quantum key exchange.",
-      drop, upgrade, later, fine,
+      drop, upgrade, later, fine, compliance,
     };
   }
 
@@ -109,7 +115,7 @@ export function assess(scan: ScanResult): Assessment {
       score: 100,
       label: "PQC Ready",
       summary: "Hybrid post-quantum key exchange is the default and legacy protocols are off.",
-      drop, upgrade, later, fine,
+      drop, upgrade, later, fine, compliance,
     };
   }
   if (serverPq || (tls13 && oldRejected)) {
@@ -118,7 +124,7 @@ export function assess(scan: ScanResult): Assessment {
       score: 70,
       label: "Partially Ready",
       summary: "Modern TLS is in place. Enable hybrid post-quantum key exchange to be fully ready.",
-      drop, upgrade, later, fine,
+      drop, upgrade, later, fine, compliance,
     };
   }
   return {
@@ -126,6 +132,6 @@ export function assess(scan: ScanResult): Assessment {
     score: 40,
     label: "Not PQC Ready",
     summary: "Legacy protocols or classical-only key exchange detected. Migration work is needed.",
-    drop, upgrade, later, fine,
+    drop, upgrade, later, fine, compliance,
   };
 }

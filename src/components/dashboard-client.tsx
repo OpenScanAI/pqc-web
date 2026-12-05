@@ -13,6 +13,7 @@ interface Assessment {
   upgrade: string[];
   later: string[];
   fine: string[];
+  compliance: Array<{ id: string; framework: string; status: string; failed: string[]; references: string[] }>;
 }
 
 interface ScanResponse {
@@ -293,6 +294,47 @@ export default function DashboardClient() {
               </p>
             </div>
           </div>
+
+          {/* Compliance frameworks */}
+          {a.compliance.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Compliance mapping</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-left text-[var(--text-muted)]">
+                      <th className="pb-2 font-medium">Framework</th>
+                      <th className="pb-2 text-center font-medium">Status</th>
+                      <th className="pb-2 font-medium">Failed rules</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {a.compliance.map((fw) => (
+                      <tr key={fw.id} className="border-b border-[var(--border)] last:border-0">
+                        <td className="py-3 font-medium">{fw.framework}</td>
+                        <td className="py-3 text-center">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              fw.status === "pass"
+                                ? "bg-emerald-400/15 text-emerald-300"
+                                : fw.status === "fail"
+                                  ? "bg-red-400/15 text-red-300"
+                                  : "bg-slate-400/15 text-slate-300"
+                            }`}
+                          >
+                            {fw.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="py-3 text-[var(--text-muted)]">
+                          {fw.failed.length ? fw.failed.join("; ") : "None"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end">
             <button
