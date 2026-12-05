@@ -10,5 +10,9 @@
   },
   "observability": {
     "enabled": true
+  },
+  "vars": {
+    "SCANNER_URL": "",
+    "SCANNER_TOKEN": ""
   }
 }

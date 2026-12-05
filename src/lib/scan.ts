@@ -358,6 +358,93 @@ export function parseTarget(rawTarget: string): { host: string; port: number; ta
   return { host, port, target: `${host}:${port}` };
 }
 
+function scannerUrl(): string {
+  return process.env.SCANNER_URL ?? "";
+}
+
+function scannerToken(): string {
+  return process.env.SCANNER_TOKEN ?? "";
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callProbe(target: string, scannerUrl: string, scannerToken: string): Promise<ScanResult> {
+  const url = scannerUrl.replace(/\/$/, "") + "/probe";
+  const { host, port } = parseTarget(target);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25000);
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: scannerToken ? `Bearer ${scannerToken}` : "",
+      },
+      body: JSON.stringify({ host, port }),
+      signal: controller.signal,
+    });
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: ScanResult; error?: string };
+    if (!res.ok || !body.ok) {
+      throw new Error(body.error || `Probe service returned ${res.status}`);
+    }
+    if (!body.result) throw new Error("Probe service returned no result");
+    return { ...body.result, target };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function probeScan(target: string): Promise<ScanResult> {
+  const url = scannerUrl();
+  const token = scannerToken();
+  if (!url) throw new ScannerUnavailableError("SCANNER_URL is not configured.");
+  try {
+    return await callProbe(target, url, token);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/fetch|network|abort|timeout/i.test(msg)) {
+      await sleep(2000);
+      return await callProbe(target, url, token);
+    }
+    throw err;
+  }
+}
+
+export function mergeResults(probe: ScanResult, radar: ScanResult): ScanResult {
+  // Versions and certificate details come from the full probe.
+  const versions = probe.versions && Object.keys(probe.versions).length > 0 ? probe.versions : radar.versions;
+
+  // Take handshake metadata from the probe; if the probe failed to capture a
+  // group but Radar measured one, use Radar's group as a cross-check.
+  const handshake = { ...probe.handshake };
+  if (!handshake.group && radar.handshake.group) {
+    handshake.group = radar.handshake.group;
+  }
+
+  // Prefer probe forced-group results. Radar only measures the default kex.
+  const classicalOnly = probe.classicalOnly?.measured !== false ? probe.classicalOnly : radar.classicalOnly;
+  const hybridOnly = probe.hybridOnly?.measured !== false ? probe.hybridOnly : radar.hybridOnly;
+
+  return {
+    ...probe,
+    versions,
+    handshake,
+    classicalOnly,
+    hybridOnly,
+    certSig: probe.certSig || radar.certSig,
+    issuer: probe.issuer || radar.issuer,
+    validTo: probe.validTo || radar.validTo,
+    source: "tls-probe",
+    limitations: [
+      ...(probe.limitations ?? []),
+      ...(radar.limitations ?? []),
+      "Key exchange cross-checked with Cloudflare Radar.",
+    ],
+  };
+}
+
 export async function scan(rawTarget: string): Promise<ScanResult> {
   const { host, port, target } = parseTarget(rawTarget);
 
@@ -367,7 +454,22 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   }
   const pin: Pinned = { host, addr: resolution.addresses[0] };
 
-  if (isWorkersRuntime()) return radarScan(pin, port, target);
+  if (isWorkersRuntime()) {
+    if (scannerUrl()) {
+      try {
+        const probeResult = await probeScan(target);
+        const radarResult = await radarScan(pin, port, target);
+        return mergeResults(probeResult, radarResult);
+      } catch (err) {
+        // If the probe service is unreachable, fall back to Radar alone.
+        if (err instanceof ScannerUnavailableError || /fetch|network|abort|timeout/i.test(err instanceof Error ? err.message : String(err))) {
+          return radarScan(pin, port, target);
+        }
+        throw err;
+      }
+    }
+    return radarScan(pin, port, target);
+  }
 
   // All probes are independent: run them in one round, not two.
   const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([

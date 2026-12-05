@@ -8,6 +8,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: SCANNER_URL
+        value: https://pqcscanx-scanner.onrender.com
       # Uncomment and attach a disk (paid plan) for persistent scan history:
       # - key: SCAN_HISTORY_DIR
       #   value: /var/data
@@ -15,3 +17,14 @@ services:
     #   name: pqc-web-data
     #   mountPath: /var/data
     #   sizeGB: 1
+
+  - type: web
+    name: pqcscanx-scanner
+    runtime: docker
+    plan: free
+    dockerfilePath: ./scanner/Dockerfile
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PORT
+        value: "8788"
