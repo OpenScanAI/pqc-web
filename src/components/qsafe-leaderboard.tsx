@@ -189,7 +189,7 @@ export default function QsafeLeaderboard() {
       </div>
 
       <p className="text-xs text-[var(--text-muted)]">
-        Data sourced from <a href="https://qsafe-index.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">QSAFE Index</a>
+        PQ Chain Scorecard data sourced from <a href="https://qsafe-index.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">QSAFE Index</a>
         {data?.meta.fetchedAt && ` · fetched ${new Date(data.meta.fetchedAt).toUTCString()}`}
       </p>
 
