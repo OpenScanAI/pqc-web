@@ -32,12 +32,18 @@ function githubAvatar(login: string, size = 40): string {
   return `https://github.com/${login}.png?size=${size}`;
 }
 
+const ETHPQ_BASE = "https://ethpq.org/app/#";
+
 const TRACK_URLS: Record<string, string> = {
-  "post-quantum-signatures": "https://pnp.fun/ethereum-pq/post-quantum-signatures",
-  "keccak-proving": "https://pnp.fun/ethereum-pq/keccak-proving",
-  "pq-evm-blueprints": "https://pnp.fun/ethereum-pq/pq-evm-blueprints",
-  "verified-ethereum": "https://pnp.fun/ethereum-pq/verified-ethereum",
+  "post-quantum-signatures": `${ETHPQ_BASE}/problems/post-quantum-signatures`,
+  "keccak-proving": `${ETHPQ_BASE}/problems/keccak-proving`,
+  "pq-evm-blueprints": `${ETHPQ_BASE}/problems/pq-evm-blueprints`,
+  "verified-ethereum": `${ETHPQ_BASE}/problems/verified-ethereum`,
 };
+
+function contributionUrl(trackSlug: string, id: string): string {
+  return `${ETHPQ_BASE}/contributions/${trackSlug}/${id}`;
+}
 
 export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
   const [tab, setTab] = useState<Tab>("overview");
@@ -135,7 +141,7 @@ function OverviewTab({ stats, bounty, tracks }: { stats: EthpqData["stats"]; bou
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold">Track breakdown</h3>
           <a
-            href="https://pnp.fun/ethereum-pq/leaderboard"
+            href={`${ETHPQ_BASE}/leaderboard?track=ethereum-pq`}
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-[var(--accent)] hover:underline"
@@ -147,7 +153,7 @@ function OverviewTab({ stats, bounty, tracks }: { stats: EthpqData["stats"]; bou
           {tracks.map((t) => (
             <a
               key={t.slug}
-              href={TRACK_URLS[t.slug] ?? `https://pnp.fun/ethereum-pq/${t.slug}`}
+              href={TRACK_URLS[t.slug] ?? `${ETHPQ_BASE}/problems/${t.slug}`}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 transition hover:border-[var(--accent)]"
@@ -178,7 +184,7 @@ function TracksTab({ tracks }: { tracks: EthpqTrack[] }) {
               <p className="text-xs text-[var(--text-muted)]">{t.slug}</p>
             </div>
             <a
-              href={TRACK_URLS[t.slug] ?? `https://pnp.fun/ethereum-pq/${t.slug}`}
+              href={TRACK_URLS[t.slug] ?? `${ETHPQ_BASE}/problems/${t.slug}`}
               target="_blank"
               rel="noopener noreferrer"
               className="rounded-full border border-[var(--border)] px-3 py-1.5 text-xs font-semibold transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
@@ -324,7 +330,14 @@ function ProofsTab({ results }: { results: EthpqResult[] }) {
               )}
               <span className="ml-auto text-xs text-[var(--text-muted)]">{formatDate(r.submittedAt)}</span>
             </div>
-            <p className="text-sm font-medium text-[var(--text)]">{r.title}</p>
+            <a
+              href={contributionUrl(r.trackSlug, r.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+            >
+              {r.title}
+            </a>
             <div className="mt-2 flex items-center gap-2">
               <Image
                 src={githubAvatar(r.login, 24)}
@@ -360,7 +373,14 @@ function ActivityTab({ activity }: { activity: EthpqActivityRow[] }) {
           className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
         >
           <div>
-            <p className="text-sm font-medium text-[var(--text)]">{row.id}</p>
+            <a
+              href={contributionUrl(row.trackSlug, row.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+            >
+              {row.id}
+            </a>
             <p className="text-xs text-[var(--text-muted)]">
               {row.track} · author {row.author}
             </p>
