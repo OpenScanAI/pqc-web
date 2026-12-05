@@ -1,6 +1,7 @@
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
 import DashboardClient from "@/components/dashboard-client";
+import BatchClient from "@/components/batch-client";
 
 export const metadata = { title: "Dashboard - PQCScanX" };
 
@@ -10,6 +11,7 @@ export default function DashboardPage() {
       <Nav />
       <main>
         <DashboardClient />
+        <BatchClient />
       </main>
       <Footer />
     </div>
