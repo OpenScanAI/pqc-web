@@ -1,6 +1,7 @@
 // Port of tls_pq_check.py to Node.js built-in tls module.
 // Requires Node with OpenSSL 3.5+ for hybrid group probing (X25519MLKEM768).
 import tls from "node:tls";
+import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
 
@@ -58,7 +59,8 @@ interface RadarSupport {
   bugs?: Record<string, boolean>;
 }
 
-async function radarScan(host: string, port: number, target: string): Promise<ScanResult> {
+async function radarScan(pin: Pinned, port: number, target: string): Promise<ScanResult> {
+  const { host } = pin;
   const token = process.env.CLOUDFLARE_RADAR_TOKEN;
   if (!token) {
     throw new ScannerUnavailableError(
@@ -66,6 +68,8 @@ async function radarScan(host: string, port: number, target: string): Promise<Sc
     );
   }
   const query = port === 443 ? host : `${host}:${port}`;
+  // Edge detection does not depend on Radar: start it now.
+  const edgePromise = detectEdge(pin, port);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   let body: { success?: boolean; result?: RadarSupport; errors?: Array<{ message?: string }> };
@@ -88,7 +92,7 @@ async function radarScan(host: string, port: number, target: string): Promise<Sc
   }
 
   const unmeasured: VersionResult = { status: "unmeasured" };
-  const edge = await detectEdge(host, port);
+  const edge = await edgePromise;
   const bugs = Object.entries(r.bugs ?? {})
     .filter(([, v]) => v)
     .map(([k]) => k);
@@ -116,17 +120,34 @@ async function radarScan(host: string, port: number, target: string): Promise<Sc
 }
 
 const TIMEOUT_MS = 9000;
-const PQ_GROUPS = ["X25519MLKEM768", "MLKEM768", "X25519Kyber768Draft00"];
+// Edge detection only reads response headers. /robots.txt is a static file on
+// almost every site; "/" often renders a dynamic page and took over 1 s on
+// github.com, which was most of a scan's time.
+const EDGE_PATH = "/robots.txt";
+const EDGE_TIMEOUT_MS = 3000;
 
-function isPqGroup(group?: string): boolean {
+/** True for ML-KEM (and draft Kyber) key exchange groups, hybrid or pure. */
+export function isPq(group?: string): boolean {
   if (!group) return false;
   const g = group.toUpperCase();
   return g.includes("MLKEM") || g.includes("KYBER");
 }
 
-function connect(opts: tls.ConnectionOptions): Promise<tls.TLSSocket> {
+/** A host name plus the address that passed the SSRF check. Probes dial `addr` only. */
+export interface Pinned {
+  host: string;
+  addr: string;
+}
+
+function connect(pin: Pinned, opts: tls.ConnectionOptions): Promise<tls.TLSSocket> {
   return new Promise((resolve, reject) => {
-    const socket = tls.connect({ rejectUnauthorized: false, ...opts }, () => {
+    // Dial the checked address, never the name: a second DNS lookup could
+    // return a private address (DNS rebinding). The name goes in SNI only.
+    if (ipaddr.isPrivate(pin.addr)) {
+      reject(new Error("refused: private address"));
+      return;
+    }
+    const socket = tls.connect({ rejectUnauthorized: false, ...opts, host: pin.addr, servername: pin.host }, () => {
       resolve(socket);
     });
     socket.setTimeout(TIMEOUT_MS);
@@ -139,15 +160,13 @@ function connect(opts: tls.ConnectionOptions): Promise<tls.TLSSocket> {
 }
 
 async function probeVersion(
-  host: string,
+  pin: Pinned,
   port: number,
   version: "TLSv1" | "TLSv1.1" | "TLSv1.2" | "TLSv1.3"
 ): Promise<VersionResult> {
   try {
-    const socket = await connect({
-      host,
+    const socket = await connect(pin, {
       port,
-      servername: host,
       minVersion: version,
       maxVersion: version,
       // Allow legacy ciphers so old protocol probes reflect server config
@@ -170,15 +189,13 @@ async function probeVersion(
 }
 
 async function probeHandshake(
-  host: string,
+  pin: Pinned,
   port: number,
   groups?: string
 ): Promise<HandshakeResult> {
   try {
-    const socket = await connect({
-      host,
+    const socket = await connect(pin, {
       port,
-      servername: host,
       minVersion: "TLSv1.3",
       maxVersion: "TLSv1.3",
       ...(groups ? { ecdhCurve: groups } : {}),
@@ -210,11 +227,11 @@ const SIG_OIDS: Array<[string, number[]]> = [
 ];
 
 async function certInfo(
-  host: string,
+  pin: Pinned,
   port: number
 ): Promise<{ sig: string; issuer: string; validTo: string }> {
   try {
-    const socket = await connect({ host, port, servername: host });
+    const socket = await connect(pin, { port });
     const cert = socket.getPeerCertificate(true);
     socket.end();
     if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
@@ -237,18 +254,56 @@ async function certInfo(
   }
 }
 
-async function detectEdge(host: string, port: number): Promise<string> {
+function headPinned(pin: Pinned, port: number): Promise<Headers> {
+  return new Promise((resolve, reject) => {
+    if (ipaddr.isPrivate(pin.addr)) {
+      reject(new Error("refused: private address"));
+      return;
+    }
+    const req = https.request(
+      {
+        host: pin.addr,
+        servername: pin.host,
+        port,
+        method: "HEAD",
+        path: EDGE_PATH,
+        headers: { host: port === 443 ? pin.host : `${pin.host}:${port}` },
+        rejectUnauthorized: false,
+        timeout: EDGE_TIMEOUT_MS,
+      },
+      (res) => {
+        const h = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (v !== undefined) h.set(k, Array.isArray(v) ? v.join(", ") : String(v));
+        }
+        res.resume();
+        resolve(h);
+      }
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function edgeHeaders(pin: Pinned, port: number): Promise<Headers> {
+  if (!isWorkersRuntime()) return headPinned(pin, port);
+  // Workers fetch() cannot reach private address ranges, and the Workers
+  // runtime has no way to pin an address, so a plain fetch is safe here.
+  const url = (port === 443 ? `https://${pin.host}` : `https://${pin.host}:${port}`) + EDGE_PATH;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), EDGE_TIMEOUT_MS);
   try {
-    const url = port === 443 ? `https://${host}` : `https://${host}:${port}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
-    const res = await fetch(url, {
-      method: "HEAD",
-      redirect: "manual",
-      signal: controller.signal,
-    });
+    const res = await fetch(url, { method: "HEAD", redirect: "manual", signal: controller.signal });
+    return res.headers;
+  } finally {
     clearTimeout(timer);
-    const headers = res.headers;
+  }
+}
+
+async function detectEdge(pin: Pinned, port: number): Promise<string> {
+  try {
+    const headers = await edgeHeaders(pin, port);
     if (headers.get("cf-ray") || headers.get("server")?.toLowerCase() === "cloudflare") {
       return "Cloudflare";
     }
@@ -263,21 +318,28 @@ async function detectEdge(host: string, port: number): Promise<string> {
   }
 }
 
-export async function resolvePublic(host: string): Promise<{ ok: boolean; reason?: string }> {
+export async function resolvePublic(
+  host: string
+): Promise<{ ok: boolean; reason?: string; addresses?: string[] }> {
   try {
     const records = await dns.lookup(host, { all: true });
+    if (records.length === 0) return { ok: false, reason: "Host could not be resolved." };
     for (const { address } of records) {
       if (ipaddr.isPrivate(address)) {
         return { ok: false, reason: "Host resolves to a private or reserved address." };
       }
     }
-    return { ok: true };
+    return { ok: true, addresses: records.map((r) => r.address) };
   } catch {
     return { ok: false, reason: "Host could not be resolved." };
   }
 }
 
-export async function scan(rawTarget: string): Promise<ScanResult> {
+/** The target was refused before any connection (bad name or private address). */
+export class TargetRefusedError extends Error {}
+
+/** Normalize user input ("https://Example.com:8443/path") to host and port. */
+export function parseTarget(rawTarget: string): { host: string; port: number; target: string } {
   const cleaned = rawTarget
     .trim()
     .toLowerCase()
@@ -293,23 +355,32 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
       port = parseInt(p, 10);
     }
   }
-  const target = `${host}:${port}`;
+  return { host, port, target: `${host}:${port}` };
+}
 
-  if (isWorkersRuntime()) return radarScan(host, port, target);
+export async function scan(rawTarget: string): Promise<ScanResult> {
+  const { host, port, target } = parseTarget(rawTarget);
 
-  const [v10, v11, v12, v13] = await Promise.all([
-    probeVersion(host, port, "TLSv1"),
-    probeVersion(host, port, "TLSv1.1"),
-    probeVersion(host, port, "TLSv1.2"),
-    probeVersion(host, port, "TLSv1.3"),
-  ]);
+  const resolution = await resolvePublic(host);
+  if (!resolution.ok || !resolution.addresses) {
+    throw new TargetRefusedError(resolution.reason ?? "Host could not be resolved.");
+  }
+  const pin: Pinned = { host, addr: resolution.addresses[0] };
 
-  const [handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
-    probeHandshake(host, port),
-    probeHandshake(host, port, "X25519"),
-    probeHandshake(host, port, "X25519MLKEM768"),
-    certInfo(host, port),
-    detectEdge(host, port),
+  if (isWorkersRuntime()) return radarScan(pin, port, target);
+
+  // All probes are independent: run them in one round, not two.
+  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
+    probeVersion(pin, port, "TLSv1"),
+    probeVersion(pin, port, "TLSv1.1"),
+    probeVersion(pin, port, "TLSv1.2"),
+    probeVersion(pin, port, "TLSv1.3"),
+
+    probeHandshake(pin, port),
+    probeHandshake(pin, port, "X25519"),
+    probeHandshake(pin, port, "X25519MLKEM768"),
+    certInfo(pin, port),
+    detectEdge(pin, port),
   ]);
 
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
@@ -347,8 +418,4 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     edge,
     source: "tls-probe",
   };
-}
-
-export function isPq(group?: string): boolean {
-  return isPqGroup(group);
 }

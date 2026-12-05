@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "cf-build": "opennextjs-cloudflare build",
-    "cf-deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "cf-deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "test": "vitest run"
   },
   "dependencies": {
     "jspdf": "^4.2.1",
@@ -24,8 +25,10 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.4.6",
+    "fast-check": "^4.11.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
+    "vitest": "^4.1.12",
     "wrangler": "^4.170.0"
   }
 }

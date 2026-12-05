@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { scan, resolvePublic, ScannerUnavailableError } from "@/lib/scan";
+import { scan, parseTarget, ScannerUnavailableError, TargetRefusedError } from "@/lib/scan";
+import { getCached, putCached } from "@/lib/scan-cache";
 import { assess } from "@/lib/assess";
+import { clientKey } from "@/lib/client-key";
 import { saveScan, listScans, type StoredScan } from "@/lib/history";
 
 export const maxDuration = 60;
@@ -10,6 +12,13 @@ const RATE_LIMIT = 6;
 const rateState = new Map<string, number[]>();
 
 function rateLimited(client: string): boolean {
+  if (rateState.size > 10_000) {
+    // Drop idle clients so the map cannot grow without bound.
+    const now = Date.now();
+    for (const [k, hits] of rateState) {
+      if (hits.every((t) => now - t >= RATE_WINDOW_MS)) rateState.delete(k);
+    }
+  }
   const now = Date.now();
   const hits = (rateState.get(client) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
   if (hits.length >= RATE_LIMIT) return true;
@@ -35,8 +44,7 @@ function validateTarget(raw: string): { target?: string; error?: string } {
 }
 
 export async function POST(request: Request) {
-  const client =
-    request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  const client = clientKey(request);
   if (rateLimited(client)) {
     return NextResponse.json(
       { ok: false, error: "Rate limit exceeded. Wait a minute and try again." },
@@ -50,14 +58,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: error ?? "Invalid target." }, { status: 400 });
   }
 
-  const hostOnly = target
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .split("/")[0]
-    .split(":")[0];
-  const resolution = await resolvePublic(hostOnly);
-  if (!resolution.ok) {
-    return NextResponse.json({ ok: false, error: resolution.reason }, { status: 400 });
+  const key = parseTarget(target).target;
+  const cached = await getCached<Record<string, unknown>>(key).catch(() => undefined);
+  if (cached) {
+    return NextResponse.json({ ...cached, cached: true });
   }
 
   try {
@@ -88,13 +92,18 @@ export async function POST(request: Request) {
     const previous = stored[0];
     await saveScan(entry).catch(() => undefined);
 
-    return NextResponse.json({
+    const response = {
       ...payload,
       previous: previous
         ? { id: previous.id, scannedAt: previous.scannedAt, grade: previous.grade, score: previous.score }
         : null,
-    });
+    };
+    await putCached(key, response).catch(() => undefined);
+    return NextResponse.json({ ...response, cached: false });
   } catch (err) {
+    if (err instanceof TargetRefusedError) {
+      return NextResponse.json({ ok: false, error: err.message }, { status: 400 });
+    }
     if (err instanceof ScannerUnavailableError) {
       return NextResponse.json({ ok: false, error: err.message }, { status: 503 });
     }

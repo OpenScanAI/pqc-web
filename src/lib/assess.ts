@@ -20,6 +20,20 @@ export function assess(scan: ScanResult): Assessment {
   const later: string[] = [];
   const fine: string[] = [];
 
+  // Decide reachability first: advice about an endpoint that never answered
+  // would be invented (it used to say "Enable TLS 1.3" for a dead host).
+  const answered =
+    Object.values(v).some((r) => r.status === "accepted" || r.status === "rejected") || scan.handshake.ok;
+  if (scan.source !== "radar" && !answered) {
+    return {
+      grade: "UNKNOWN",
+      score: 0,
+      label: "Unreachable",
+      summary: "The TLS endpoint did not respond to the probes.",
+      drop, upgrade, later, fine,
+    };
+  }
+
   for (const label of ["TLS 1.0", "TLS 1.1"] as const) {
     const status = v[label].status;
     if (status === "accepted") drop.push(`${label} is still accepted. Turn it off.`);
@@ -35,7 +49,9 @@ export function assess(scan: ScanResult): Assessment {
 
   const defaultGroup = scan.handshake.group;
   const defaultPq = isPq(defaultGroup);
-  const serverPq = scan.hybridOnly.ok;
+  // Negotiating a PQ group by default proves the server supports one, even if
+  // the separate forced-hybrid probe failed (for example on a timeout).
+  const serverPq = scan.hybridOnly.ok || defaultPq;
 
   if (defaultPq) {
     fine.push(`Default handshake used hybrid post-quantum key exchange (${defaultGroup}).`);
@@ -87,18 +103,6 @@ export function assess(scan: ScanResult): Assessment {
 
   const oldRejected = v["TLS 1.0"].status === "rejected" && v["TLS 1.1"].status === "rejected";
   const tls13 = v["TLS 1.3"].status === "accepted";
-  const unreachable =
-    v["TLS 1.3"].status === "unreachable" && v["TLS 1.2"].status === "unreachable";
-
-  if (unreachable) {
-    return {
-      grade: "UNKNOWN",
-      score: 0,
-      label: "Unreachable",
-      summary: "The TLS endpoint did not respond to the probes.",
-      drop, upgrade, later, fine,
-    };
-  }
   if (defaultPq && tls13 && oldRejected) {
     return {
       grade: "A",
