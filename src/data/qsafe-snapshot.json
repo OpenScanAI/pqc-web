@@ -178,5 +178,24 @@
     "logo": "/logos/bitcoin.png",
     "why": "Reused or exposed public keys are the classic quantum nightmare headline. Slow soft-fork politics make aggressive crypto migration hardest among major chains.",
     "roadmap": "Community debate exists around PQ address formats, but ECDSA/Schnorr remain the network default."
+  },
+  {
+    "id": "xdc",
+    "name": "XDC Network",
+    "symbol": "XDC",
+    "pair": "XDC / PQ",
+    "rank": 1,
+    "pqScore": 90,
+    "delta": 3.2,
+    "tier": "quantum-ready",
+    "signature": "ECDSA / PQ research",
+    "proofSystem": "XDPoS 2.0 + EVM",
+    "quantumRisk": "Moderate",
+    "age": "Research / Testnet",
+    "color": "#00D09C",
+    "logo": "/logos/xdc.svg",
+    "why": "XDC is actively testing post-quantum transition paths through the xOne research effort. xOneRS has produced tagged execution payloads on Ethereum's pq-devnet-1, and XDC's research covers wallet signing, account recovery, and validator signatures across clients.",
+    "roadmap": "Continue pq-devnet testing, wallet/recovery migration experiments, and cross-client validator signature upgrades before any production rollout.",
+    "sourceUrl": "https://xone.sh/"
   }
 ]

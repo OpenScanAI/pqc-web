@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { QsafeChain, QsafeTier } from "@/lib/qsafe";
+import { buildChainXShareUrl } from "@/lib/qsafe-share";
 
 interface QsafeResponse {
   ok: boolean;
@@ -189,7 +190,7 @@ export default function QsafeLeaderboard() {
       </div>
 
       <p className="text-xs text-[var(--text-muted)]">
-        Data sourced from <a href="https://qsafe-index.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">QSAFE Index</a>
+        PQ Chain Scorecard data sourced from <a href="https://qsafe-index.vercel.app/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">QSAFE Index</a>
         {data?.meta.fetchedAt && ` · fetched ${new Date(data.meta.fetchedAt).toUTCString()}`}
       </p>
 
@@ -245,6 +246,30 @@ export default function QsafeLeaderboard() {
                 <strong className="block text-[var(--text)]">Roadmap</strong>
                 {selected.roadmap}
               </p>
+              {selected.sourceUrl && (
+                <p>
+                  <strong className="block text-[var(--text)]">Source</strong>
+                  <a
+                    href={selected.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--accent)] hover:underline"
+                  >
+                    {selected.sourceUrl}
+                  </a>
+                </p>
+              )}
+              <a
+                href={buildChainXShareUrl(
+                  selected,
+                  typeof window !== "undefined" ? window.location.href : "https://pq.openscan.ai/blockchains"
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
+              >
+                Post this chain on X
+              </a>
             </div>
           </div>
         </div>
