@@ -3,6 +3,7 @@
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
 import { buildPdf } from "@/lib/pdf-report";
+import MonitorForm from "@/components/monitor-form";
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -293,6 +294,8 @@ export default function DashboardClient() {
               </p>
             </div>
           </div>
+
+          {result.target && <MonitorForm target={result.target} />}
 
           <div className="flex justify-end">
             <button
