@@ -1,0 +1,12 @@
+{
+  "starknet.io": "starknet",
+  "quantumresistantledger.com": "qrl",
+  "near.org": "near",
+  "algorand.com": "algorand",
+  "polkadot.network": "polkadot",
+  "mina.foundation": "mina",
+  "solana.com": "solana",
+  "cardano.org": "cardano",
+  "ethereum.org": "ethereum",
+  "bitcoin.org": "bitcoin"
+}
