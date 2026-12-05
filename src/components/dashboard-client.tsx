@@ -136,7 +136,7 @@ export default function DashboardClient() {
           type="text"
           value={host}
           onChange={(e) => setHost(e.target.value)}
-          placeholder="example.com"
+          placeholder="example.com or smtp://mx.example.com:587"
           required
           className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-3.5 text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-glow)]"
         />
