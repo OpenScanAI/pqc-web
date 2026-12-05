@@ -119,14 +119,31 @@ if (data.assessment.grade === "C") {
 
           
 
+          <Section id="github-action" title="GitHub Action">
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              Block merges when a domain falls below a minimum PQC readiness score.
+            </p>
+            <Code>{`- name: PQCScanX TLS gate
+  uses: OpenScanAI/pqc-web/action@main
+  with:
+    hosts: |
+      example.com
+      api.example.com
+    min-score: 80
+    api-url: https://pq.openscan.ai`}</Code>
+            <p className="mt-3 text-sm text-[var(--text-muted)]">
+              The action scans each host, writes a summary table to the job summary, and exits with a non-zero status if any host scores below the threshold.
+            </p>
+          </Section>
+
           <Section id="repo" title="Source">
             <a
-              href="https://github.com/XDCIndia/pqc-web"
+              href="https://github.com/OpenScanAI/pqc-web"
               target="_blank"
               rel="noopener noreferrer"
               className="text-[var(--accent)] hover:underline"
             >
-              github.com/XDCIndia/pqc-web
+              github.com/OpenScanAI/pqc-web
             </a>
           </Section>
         </div>
