@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { QsafeChain, QsafeTier } from "@/lib/qsafe";
+import { buildChainXShareUrl } from "@/lib/qsafe-share";
 
 interface QsafeResponse {
   ok: boolean;
@@ -245,6 +246,17 @@ export default function QsafeLeaderboard() {
                 <strong className="block text-[var(--text)]">Roadmap</strong>
                 {selected.roadmap}
               </p>
+              <a
+                href={buildChainXShareUrl(
+                  selected,
+                  typeof window !== "undefined" ? window.location.href : "https://pq.openscan.ai/blockchains"
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
+              >
+                Post this chain on X
+              </a>
             </div>
           </div>
         </div>
