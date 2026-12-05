@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+scanner/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -16,6 +17,9 @@
 # next.js
 /.next/
 /out/
+
+# scanner build output
+scanner/dist/
 
 # production
 /build

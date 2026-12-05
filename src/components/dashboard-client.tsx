@@ -29,6 +29,8 @@ interface ScanResponse {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  source?: string;
+  limitations?: string[];
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -185,6 +187,12 @@ export default function DashboardClient() {
               </p>
               <strong className="mt-1 block text-2xl font-semibold tracking-[-0.01em]">{a.label}</strong>
               <span className="mt-1 block max-w-[60ch] text-sm text-[var(--text-muted)]">{a.summary}</span>
+              {result.source && (
+                <span className="mt-2 inline-block rounded-full border border-[var(--border)] px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                  Source: {result.source.replace("tls-probe", "full TLS probe")}
+                  {result.limitations && result.limitations.length > 0 ? ` (${result.limitations.length} note${result.limitations.length > 1 ? "s" : ""})` : ""}
+                </span>
+              )}
             </div>
             <div className="flex-none text-right font-mono">
               <span className="text-5xl font-bold">{a.score}</span>
