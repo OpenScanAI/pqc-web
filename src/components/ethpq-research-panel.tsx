@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { getContributionGithubUrl } from "@/lib/ethpq";
 import type { EthpqData, EthpqContributor, EthpqResult, EthpqTrack, EthpqActivityRow, EthpqBounty } from "@/lib/ethpq";
 
 interface EthpqResearchPanelProps {
@@ -332,6 +333,16 @@ function ProofsTab({ results }: { results: EthpqResult[] }) {
             >
               {r.title}
             </Link>
+            {getContributionGithubUrl(r.trackSlug, r.id) && (
+              <a
+                href={getContributionGithubUrl(r.trackSlug, r.id)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-2 text-xs text-[var(--accent)] hover:underline"
+              >
+                GitHub →
+              </a>
+            )}
             <div className="mt-2 flex items-center gap-2">
               <Image
                 src={githubAvatar(r.login, 24)}
@@ -373,6 +384,16 @@ function ActivityTab({ activity }: { activity: EthpqActivityRow[] }) {
             >
               {row.id}
             </Link>
+            {getContributionGithubUrl(row.trackSlug, row.id) && (
+              <a
+                href={getContributionGithubUrl(row.trackSlug, row.id)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-2 text-xs text-[var(--accent)] hover:underline"
+              >
+                GitHub →
+              </a>
+            )}
             <p className="text-xs text-[var(--text-muted)]">
               {row.track} · author {row.author}
             </p>

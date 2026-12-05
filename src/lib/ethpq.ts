@@ -92,6 +92,21 @@ const ACTIVITY_URL = "https://pnp.fun/ethereum-pq/activity.json";
 const PROGRESS_URL = "https://pnp.fun/ethereum-pq/progress.json";
 const BOUNTIES_URL = "https://pnp.fun/ethereum-pq/bounties.json";
 
+export const ETHPQ_TRACK_REPOS: Record<string, string> = {
+  "post-quantum-signatures": "MuncleUscles/post-quantum-signatures",
+  "keccak-proving": "MuncleUscles/keccak-proving",
+  "pq-evm-blueprints": "MuncleUscles/pq-evm-blueprints",
+  "verified-ethereum": "MuncleUscles/verified-ethereum",
+};
+
+export function getContributionGithubUrl(trackSlug: string, id: string): string | null {
+  const repo = ETHPQ_TRACK_REPOS[trackSlug];
+  if (!repo) return null;
+  const match = id.match(/^pr-(\d+)/);
+  if (!match) return null;
+  return `https://github.com/${repo}/pull/${match[1]}`;
+}
+
 function formatTrack(track: string): string {
   return track.replace(/-/g, " ");
 }

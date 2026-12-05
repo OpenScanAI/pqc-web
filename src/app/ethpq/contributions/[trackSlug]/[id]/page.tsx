@@ -1,6 +1,6 @@
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
-import { getEthpqData } from "@/lib/ethpq";
+import { getContributionGithubUrl, getEthpqData } from "@/lib/ethpq";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -35,10 +35,6 @@ function ethpqExternalUrl(trackSlug: string, id: string): string {
   return `https://ethpq.org/app/#/contributions/${trackSlug}/${id}`;
 }
 
-function githubSearchUrl(id: string): string {
-  return `https://github.com/search?q=${encodeURIComponent(id)}&type=issues`;
-}
-
 export default async function ContributionPage({ params }: ContributionPageProps) {
   const { trackSlug, id } = await params;
   const data = await getEthpqData();
@@ -66,6 +62,7 @@ export default async function ContributionPage({ params }: ContributionPageProps
   const submittedAt = result?.submittedAt;
   const formal = result?.formal ?? false;
   const trackLabel = trackSlug.replace(/-/g, " ");
+  const githubUrl = getContributionGithubUrl(trackSlug, id);
 
   return (
     <div className="min-h-[100dvh]">
@@ -147,14 +144,16 @@ export default async function ContributionPage({ params }: ContributionPageProps
             >
               Open on ethpq.org →
             </a>
-            <a
-              href={githubSearchUrl(id)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-center text-sm font-semibold transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
-            >
-              Search on GitHub
-            </a>
+            {githubUrl && (
+              <a
+                href={githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-center text-sm font-semibold transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                Open PR on GitHub
+              </a>
+            )}
             <Link
               href="/ethpq/leaderboard"
               className="block rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-center text-sm font-semibold transition hover:border-[var(--accent)] hover:text-[var(--accent)]"

@@ -1,6 +1,7 @@
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
-import { getEthpqData } from "@/lib/ethpq";
+import EthpqProofCard from "@/components/ethpq-proof-card";
+import { getContributionGithubUrl, getEthpqData } from "@/lib/ethpq";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -20,11 +21,6 @@ export async function generateMetadata({ params }: TrackPageProps) {
   const { slug } = await params;
   const label = slug.replace(/-/g, " ");
   return { title: `${label} - Ethereum PQ Research - PQCScanX` };
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export default async function TrackPage({ params }: TrackPageProps) {
@@ -93,22 +89,7 @@ export default async function TrackPage({ params }: TrackPageProps) {
             <div className="space-y-3">
               {trackResults.length === 0 && <p className="text-sm text-[var(--text-muted)]">No proofs yet.</p>}
               {trackResults.slice(0, 8).map((r) => (
-                <Link
-                  key={r.id}
-                  href={`/ethpq/contributions/${r.trackSlug}/${r.id}`}
-                  className="block rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:bg-[var(--bg)]"
-                >
-                  <div className="mb-2 flex items-center gap-2">
-                    {r.formal && (
-                      <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                        formal
-                      </span>
-                    )}
-                    <span className="ml-auto text-xs text-[var(--text-muted)]">{formatDate(r.submittedAt)}</span>
-                  </div>
-                  <p className="text-sm font-medium text-[var(--text)]">{r.title}</p>
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">by {r.login}</p>
-                </Link>
+                <EthpqProofCard key={r.id} result={r} />
               ))}
             </div>
           </section>
@@ -117,27 +98,46 @@ export default async function TrackPage({ params }: TrackPageProps) {
         <section className="mt-12">
           <h2 className="mb-4 text-lg font-semibold">Recent activity</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {trackActivity.slice(0, 12).map((a) => (
-              <Link
-                key={a.id}
-                href={`/ethpq/contributions/${a.trackSlug}/${a.id}`}
-                className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:bg-[var(--bg)]"
-              >
-                <span className="truncate text-sm font-medium">{a.id}</span>
-                <div className="flex items-center gap-2">
-                  {a.creditedProof && (
-                    <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                      credited
-                    </span>
-                  )}
-                  {a.final && (
-                    <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                      final
-                    </span>
-                  )}
+            {trackActivity.slice(0, 12).map((a) => {
+              const githubUrl = getContributionGithubUrl(a.trackSlug, a.id);
+              return (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/ethpq/contributions/${a.trackSlug}/${a.id}`}
+                      className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+                    >
+                      {a.id}
+                    </Link>
+                    {githubUrl && (
+                      <a
+                        href={githubUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ml-2 text-xs text-[var(--accent)] hover:underline"
+                      >
+                        GitHub →
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {a.creditedProof && (
+                      <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                        credited
+                      </span>
+                    )}
+                    {a.final && (
+                      <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                        final
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </Link>
-            ))}
+              );
+            })}
           </div>
         </section>
       </main>
