@@ -141,7 +141,22 @@ Content-Type: application/json
               <li className="mb-2"><code>get_scan</code> - retrieve a stored scan by ID.</li>
               <li className="mb-2"><code>compare_scans</code> - compare two stored scans and list what changed.</li>
               <li className="mb-2"><code>explain_finding</code> - explain a PQA rule ID.</li>
+              <li className="mb-2"><code>get_qsafe_index</code> - list PQ Chain Scorecard blockchain quantum-security rankings.</li>
+              <li className="mb-2"><code>get_chain_score</code> - get a single chain's PQ Chain Scorecard score.</li>
             </ul>
+          </Section>
+
+          <Section id="qsafe" title="PQ Chain Scorecard">
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              Blockchain-layer quantum-security rankings from the PQ Chain Scorecard. Cached and refreshed automatically.
+            </p>
+            <Code>{`GET /api/qsafe
+GET /api/qsafe?chain=ethereum
+GET /api/qsafe?tier=quantum-ready
+GET /api/qsafe?search=STARK`}</Code>
+            <p className="mb-3 mt-5 text-sm text-[var(--text-muted)]">
+              View the leaderboard at <a href="/blockchains" className="text-[var(--accent)] hover:underline">/blockchains</a>.
+            </p>
           </Section>
 
           <Section id="repo" title="Source">

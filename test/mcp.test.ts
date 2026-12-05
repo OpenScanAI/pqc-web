@@ -3,6 +3,54 @@ import { EventEmitter } from "node:events";
 
 const world = { groups: new Set<string>(), versions: new Set<string>(), error: undefined as string | undefined };
 
+vi.mock("@/lib/client-key", () => ({
+  clientKey: vi.fn(() => `test-client-${Date.now()}-${Math.random()}`),
+}));
+
+vi.mock("@/lib/qsafe-cache", () => ({
+  getQsafeCached: vi.fn(async () => ({
+    chains: [
+      {
+        id: "starknet",
+        name: "StarkNet",
+        symbol: "STRK",
+        pair: "STRK / PQ",
+        rank: 1,
+        pqScore: 94,
+        delta: 2.4,
+        tier: "quantum-ready",
+        signature: "STARK / hash-based",
+        proofSystem: "STARKs (hash + FRI)",
+        quantumRisk: "Low",
+        age: "Live",
+        color: "#ec796b",
+        logo: "/logos/starknet.png",
+        why: "Hash-based proofs.",
+        roadmap: "Production STARKs.",
+      },
+      {
+        id: "ethereum",
+        name: "Ethereum",
+        symbol: "ETH",
+        pair: "ETH / PQ",
+        rank: 9,
+        pqScore: 41,
+        delta: -3.1,
+        tier: "at-risk",
+        signature: "ECDSA secp256k1",
+        proofSystem: "Gasper + zk stack",
+        quantumRisk: "High",
+        age: "Classical",
+        color: "#627eea",
+        logo: "/logos/ethereum.png",
+        why: "Elliptic curves.",
+        roadmap: "Account abstraction.",
+      },
+    ],
+    fetchedAt: "2026-12-05T00:00:00.000Z",
+  })),
+}));
+
 vi.mock("node:dns/promises", () => ({ default: { lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) } }));
 vi.mock("node:https", () => ({
   default: {
@@ -63,11 +111,20 @@ describe("MCP endpoint", () => {
     expect(data.result.serverInfo.name).toBe("pqcscanx-mcp");
   });
 
-  it("lists the four required tools", async () => {
+  it("lists the required tools including QSAFE tools", async () => {
     const res = await mcpRequest({ jsonrpc: "2.0", method: "tools/list", id: 2 });
     const data = await res.json();
     const names = data.result.tools.map((t: { name: string }) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["scan_host", "get_scan", "compare_scans", "explain_finding"]));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "scan_host",
+        "get_scan",
+        "compare_scans",
+        "explain_finding",
+        "get_qsafe_index",
+        "get_chain_score",
+      ])
+    );
   });
 
   it("calls scan_host and returns a grade + findings", async () => {
@@ -106,5 +163,55 @@ describe("MCP endpoint", () => {
     });
     const data = await res.json();
     expect(data.result.content[0].text).toContain("Validation error");
+  });
+
+  it("calls get_qsafe_index and returns rankings", async () => {
+    const res = await mcpRequest({
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: "get_qsafe_index", arguments: {} },
+      id: 6,
+    });
+    const data = await res.json();
+    const parsed = JSON.parse(data.result.content[0].text);
+    expect(parsed.count).toBe(2);
+    expect(parsed.chains[0].name).toBe("StarkNet");
+  });
+
+  it("filters get_qsafe_index by tier", async () => {
+    const res = await mcpRequest({
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: "get_qsafe_index", arguments: { tier: "quantum-ready" } },
+      id: 7,
+    });
+    const data = await res.json();
+    const parsed = JSON.parse(data.result.content[0].text);
+    expect(parsed.count).toBe(1);
+    expect(parsed.chains[0].tier).toBe("quantum-ready");
+  });
+
+  it("calls get_chain_score and returns a single chain", async () => {
+    const res = await mcpRequest({
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: "get_chain_score", arguments: { chain: "ethereum" } },
+      id: 8,
+    });
+    const data = await res.json();
+    const parsed = JSON.parse(data.result.content[0].text);
+    expect(parsed.name).toBe("Ethereum");
+    expect(parsed.pqScore).toBe(41);
+  });
+
+  it("returns an error for an unknown chain", async () => {
+    const res = await mcpRequest({
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: "get_chain_score", arguments: { chain: "notachain" } },
+      id: 9,
+    });
+    const data = await res.json();
+    expect(data.result.content[0].text).toContain("not found");
   });
 });

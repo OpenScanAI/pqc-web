@@ -4,6 +4,7 @@ import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
 import { getScan, saveScan, type StoredScan } from "@/lib/history";
 import { diffScans } from "@/lib/diff";
+import { getQsafeCached } from "@/lib/qsafe-cache";
 import type { ScanResult } from "@/lib/scan";
 import type { Assessment } from "@/lib/assess";
 
@@ -100,6 +101,28 @@ const TOOLS = [
       required: ["ruleId"],
     },
   },
+  {
+    name: "get_qsafe_index",
+    description: "List the PQ Chain Scorecard blockchain quantum-security rankings.",
+    inputSchema: {
+      type: "object" as const,
+      properties: {
+        tier: {
+          type: "string",
+          description: "Optional tier filter: quantum-ready, hardening, at-risk, critical",
+        },
+      },
+    },
+  },
+  {
+    name: "get_chain_score",
+    description: "Get the PQ Chain Scorecard score and posture for a single blockchain.",
+    inputSchema: {
+      type: "object" as const,
+      properties: { chain: { type: "string", description: "Chain ID or name, e.g. ethereum or Ethereum" } },
+      required: ["chain"],
+    },
+  },
 ];
 
 const EXPLANATIONS: Record<string, string> = {
@@ -190,6 +213,56 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       const explanation = EXPLANATIONS[ruleId];
       if (!explanation) return textResult(`No explanation found for rule ${ruleId}.`);
       return textResult(explanation);
+    }
+
+    case "get_qsafe_index": {
+      const data = await getQsafeCached();
+      let chains = data.chains;
+      const tier = String(args.tier ?? "").trim().toLowerCase();
+      if (tier) {
+        const valid = ["quantum-ready", "hardening", "at-risk", "critical"];
+        if (!valid.includes(tier)) {
+          return textResult(`Invalid tier "${tier}". Use one of: ${valid.join(", ")}.`);
+        }
+        chains = chains.filter((c) => c.tier === tier);
+      }
+      return jsonResult({
+        count: chains.length,
+        fetchedAt: data.fetchedAt,
+        chains: chains.map((c) => ({
+          rank: c.rank,
+          name: c.name,
+          symbol: c.symbol,
+          pqScore: c.pqScore,
+          tier: c.tier,
+          signature: c.signature,
+          proofSystem: c.proofSystem,
+          quantumRisk: c.quantumRisk,
+        })),
+      });
+    }
+
+    case "get_chain_score": {
+      const query = String(args.chain ?? "").trim().toLowerCase();
+      if (!query) return textResult("Chain is required.");
+      const data = await getQsafeCached();
+      const chain = data.chains.find(
+        (c) => c.id === query || c.name.toLowerCase() === query || c.symbol.toLowerCase() === query
+      );
+      if (!chain) return textResult(`Chain "${args.chain}" not found in PQ Chain Scorecard.`);
+      return jsonResult({
+        name: chain.name,
+        symbol: chain.symbol,
+        rank: chain.rank,
+        pqScore: chain.pqScore,
+        tier: chain.tier,
+        signature: chain.signature,
+        proofSystem: chain.proofSystem,
+        quantumRisk: chain.quantumRisk,
+        why: chain.why,
+        roadmap: chain.roadmap,
+        fetchedAt: data.fetchedAt,
+      });
     }
 
     default:

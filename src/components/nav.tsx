@@ -1,8 +1,18 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import ThemeToggle from "@/components/theme-toggle";
 
-const NAV_ITEMS = [
+const NAV_ITEMS: { href: string; label: ReactNode }[] = [
   { href: "/dashboard", label: "Scanner" },
+  {
+    href: "/blockchains",
+    label: (
+      <>
+        <span className="xl:hidden">Scorecard</span>
+        <span className="hidden xl:inline">PQ Chain Scorecard</span>
+      </>
+    ),
+  },
   { href: "/intelligence", label: "PQC Intelligence" },
   { href: "/algorithms", label: "Algorithms" },
   { href: "/roadmap", label: "Migration Roadmap" },
@@ -19,7 +29,10 @@ export default function Nav() {
         <Link href="/" className="font-mono text-sm font-bold tracking-tight">
           PQCScan<span className="text-[var(--accent)]">X</span>
         </Link>
-        <nav className="hidden items-center gap-5 lg:flex" aria-label="Main">
+        <nav
+          className="hidden flex-1 items-center justify-center gap-4 xl:gap-5 lg:flex"
+          aria-label="Main"
+        >
           {NAV_ITEMS.map((item) => (
             <Link
               key={item.href}
