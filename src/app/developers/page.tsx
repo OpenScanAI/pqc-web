@@ -119,6 +119,31 @@ if (data.assessment.grade === "C") {
 
           
 
+          <Section id="mcp" title="MCP server">
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              The scanner is also available as an MCP (Model Context Protocol) endpoint so AI assistants can run checks. Same rate limit and SSRF guard as the REST API.
+            </p>
+            <Code>{`POST /mcp
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "scan_host",
+    "arguments": { "host": "example.com" }
+  },
+  "id": 1
+}`}</Code>
+            <p className="mb-3 mt-5 text-sm text-[var(--text-muted)]">Available tools:</p>
+            <ul className="list-disc pl-4 text-sm leading-relaxed text-[var(--text-muted)]">
+              <li className="mb-2"><code>scan_host</code> - run a PQ readiness scan against a public host.</li>
+              <li className="mb-2"><code>get_scan</code> - retrieve a stored scan by ID.</li>
+              <li className="mb-2"><code>compare_scans</code> - compare two stored scans and list what changed.</li>
+              <li className="mb-2"><code>explain_finding</code> - explain a PQA rule ID.</li>
+            </ul>
+          </Section>
+
           <Section id="repo" title="Source">
             <a
               href="https://github.com/OpenScanAI/pqc-web"
