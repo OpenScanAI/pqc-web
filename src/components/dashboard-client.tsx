@@ -3,6 +3,7 @@
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
 import { buildPdf } from "@/lib/pdf-report";
+import { downloadCbom } from "@/lib/cbom";
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -294,7 +295,14 @@ export default function DashboardClient() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => downloadCbom(result)}
+              className="btn-push rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-3 font-semibold text-[var(--text)] transition hover:opacity-85"
+            >
+              Download CBOM
+            </button>
             <button
               type="button"
               onClick={downloadPdf}
