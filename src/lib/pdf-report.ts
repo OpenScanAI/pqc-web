@@ -5,12 +5,15 @@ import { jsPDF } from "jspdf";
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
   score: number;
+  level: "L0" | "L1" | "L2" | "L3" | "L4";
   label: string;
   summary: string;
   drop: string[];
   upgrade: string[];
   later: string[];
   fine: string[];
+  breakdown: Array<{ check: string; points: number; max: number }>;
+  caps: string[];
 }
 
 
@@ -144,7 +147,8 @@ export function buildPdf(data: ReportData): Blob {
   doc.setFont("courier", "bold");
   doc.setFontSize(12);
   doc.setTextColor(60, 60, 70);
-  doc.text(`Score: ${a.score}/100`, margin + 40, y + 17);
+  const maxScore = a.breakdown.reduce((s, b) => s + b.max, 0) || 100;
+  doc.text(`Score: ${a.score}/${maxScore}   Level: ${a.level}`, margin + 40, y + 17);
   y += 34;
 
   doc.setFont("helvetica", "normal");
@@ -172,6 +176,37 @@ export function buildPdf(data: ReportData): Blob {
     doc.text(lines, margin, y);
     y += lines.length * 5 + 6;
   }
+
+  // ---------- Score breakdown ----------
+  heading("Score breakdown");
+  ensureSpace(a.breakdown.length * 8 + 24);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  doc.text("CHECK", margin, y);
+  doc.text("POINTS", margin + width - 40, y, { align: "right" });
+  y += 6;
+  doc.setDrawColor(220, 220, 224);
+  doc.line(margin, y - 2, margin + width, y - 2);
+  for (const b of a.breakdown) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...BODY);
+    doc.text(b.check, margin, y);
+    doc.setFont("courier", "normal");
+    doc.setTextColor(...INK);
+    const pts = b.max === 0 ? "not measured" : `${b.points}/${b.max}`;
+    doc.text(pts, margin + width - 40, y, { align: "right" });
+    y += 7;
+  }
+  doc.line(margin, y - 2, margin + width, y - 2);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(...INK);
+  doc.text("Total", margin, y + 5);
+  doc.setFont("courier", "bold");
+  doc.text(`${a.score}/${maxScore}`, margin + width - 40, y + 5, { align: "right" });
+  y += 14;
 
   // ---------- Protocol analysis ----------
   heading("TLS protocol analysis");

@@ -1,16 +1,20 @@
 // Readiness classification from a ScanResult.
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
+import { scoreRubric, type RubricBreakdownItem } from "./rubric";
 
 export interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
   score: number;
+  level: "L0" | "L1" | "L2" | "L3" | "L4";
   label: string;
   summary: string;
   drop: string[];
   upgrade: string[];
   later: string[];
   fine: string[];
+  breakdown: RubricBreakdownItem[];
+  caps: string[];
 }
 
 export function assess(scan: ScanResult): Assessment {
@@ -20,17 +24,21 @@ export function assess(scan: ScanResult): Assessment {
   const later: string[] = [];
   const fine: string[] = [];
 
-  // Decide reachability first: advice about an endpoint that never answered
-  // would be invented (it used to say "Enable TLS 1.3" for a dead host).
-  const answered =
-    Object.values(v).some((r) => r.status === "accepted" || r.status === "rejected") || scan.handshake.ok;
-  if (scan.source !== "radar" && !answered) {
+  const rubric = scoreRubric(scan);
+
+  if (rubric.grade === "UNKNOWN") {
     return {
       grade: "UNKNOWN",
       score: 0,
+      level: "L0",
       label: "Unreachable",
-      summary: "The TLS endpoint did not respond to the probes.",
-      drop, upgrade, later, fine,
+      summary: rubric.summary,
+      drop: [],
+      upgrade: [],
+      later: [],
+      fine: [],
+      breakdown: rubric.breakdown,
+      caps: [],
     };
   }
 
@@ -49,8 +57,6 @@ export function assess(scan: ScanResult): Assessment {
 
   const defaultGroup = scan.handshake.group;
   const defaultPq = isPq(defaultGroup);
-  // Negotiating a PQ group by default proves the server supports one, even if
-  // the separate forced-hybrid probe failed (for example on a timeout).
   const serverPq = scan.hybridOnly.ok || defaultPq;
 
   if (defaultPq) {
@@ -80,52 +86,20 @@ export function assess(scan: ScanResult): Assessment {
   }
 
   if (scan.source === "radar") {
-    // Only the default key exchange was measured. Grade on that alone and
-    // say what was not checked.
     later.push(...(scan.limitations ?? []));
-    if (defaultPq) {
-      return {
-        grade: "A",
-        score: 100,
-        label: "PQC Ready",
-        summary: "The default handshake negotiated hybrid post-quantum key exchange. Legacy protocol support was not measured.",
-        drop, upgrade, later, fine,
-      };
-    }
-    return {
-      grade: "C",
-      score: 40,
-      label: "Not PQC Ready",
-      summary: "The default handshake used classical key exchange only. Enable hybrid post-quantum key exchange.",
-      drop, upgrade, later, fine,
-    };
   }
 
-  const oldRejected = v["TLS 1.0"].status === "rejected" && v["TLS 1.1"].status === "rejected";
-  const tls13 = v["TLS 1.3"].status === "accepted";
-  if (defaultPq && tls13 && oldRejected) {
-    return {
-      grade: "A",
-      score: 100,
-      label: "PQC Ready",
-      summary: "Hybrid post-quantum key exchange is the default and legacy protocols are off.",
-      drop, upgrade, later, fine,
-    };
-  }
-  if (serverPq || (tls13 && oldRejected)) {
-    return {
-      grade: "B",
-      score: 70,
-      label: "Partially Ready",
-      summary: "Modern TLS is in place. Enable hybrid post-quantum key exchange to be fully ready.",
-      drop, upgrade, later, fine,
-    };
-  }
   return {
-    grade: "C",
-    score: 40,
-    label: "Not PQC Ready",
-    summary: "Legacy protocols or classical-only key exchange detected. Migration work is needed.",
-    drop, upgrade, later, fine,
+    grade: rubric.grade,
+    score: rubric.score,
+    level: rubric.level,
+    label: rubric.label,
+    summary: rubric.summary,
+    drop,
+    upgrade,
+    later,
+    fine,
+    breakdown: rubric.breakdown,
+    caps: rubric.caps,
   };
 }

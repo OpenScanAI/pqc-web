@@ -7,12 +7,15 @@ import { buildPdf } from "@/lib/pdf-report";
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
   score: number;
+  level: "L0" | "L1" | "L2" | "L3" | "L4";
   label: string;
   summary: string;
   drop: string[];
   upgrade: string[];
   later: string[];
   fine: string[];
+  breakdown: Array<{ check: string; points: number; max: number }>;
+  caps: string[];
 }
 
 interface ScanResponse {
@@ -185,10 +188,16 @@ export default function DashboardClient() {
               </p>
               <strong className="mt-1 block text-2xl font-semibold tracking-[-0.01em]">{a.label}</strong>
               <span className="mt-1 block max-w-[60ch] text-sm text-[var(--text-muted)]">{a.summary}</span>
+              {a.caps.length > 0 && (
+                <p className="mt-2 text-xs text-amber-300">
+                  Grade capped: {a.caps.join("; ")}
+                </p>
+              )}
             </div>
             <div className="flex-none text-right font-mono">
               <span className="text-5xl font-bold">{a.score}</span>
-              <span className="text-[var(--text-muted)]">/100</span>
+              <span className="text-[var(--text-muted)]">/{a.breakdown.reduce((s, b) => s + b.max, 0) || 100}</span>
+              <p className="text-xs uppercase tracking-widest text-[var(--text-muted)]">Level {a.level}</p>
             </div>
           </div>
 
@@ -224,6 +233,39 @@ export default function DashboardClient() {
                   <p className="mt-2 text-sm font-medium capitalize">{v.status}</p>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Score breakdown */}
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+            <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Score breakdown</h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-left text-[var(--text-muted)]">
+                    <th className="pb-2 font-medium">Check</th>
+                    <th className="pb-2 text-right font-medium">Points</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {a.breakdown.map((b, i) => (
+                    <tr key={i} className="border-b border-[var(--border)] last:border-0">
+                      <td className="py-3">{b.check}</td>
+                      <td className="py-3 text-right font-mono">
+                        {b.max === 0 ? "not measured" : `${b.points}/${b.max}`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-[var(--border)] font-semibold">
+                    <td className="py-3">Total</td>
+                    <td className="py-3 text-right font-mono">
+                      {a.score}/{a.breakdown.reduce((s, b) => s + b.max, 0) || 100}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </div>
 
