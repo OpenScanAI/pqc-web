@@ -8,5 +8,14 @@ export async function GET() {
   if (!data.ok) {
     return NextResponse.json({ ok: false, error: data.error }, { status: 502 });
   }
-  return NextResponse.json({ ok: true, stats: data.stats, contributors: data.contributors, recentResults: data.recentResults, bounty: data.bounty });
+  return NextResponse.json({
+    ok: true,
+    stats: data.stats,
+    contributors: data.contributors,
+    recentResults: data.recentResults,
+    allResults: data.allResults,
+    activity: data.activity,
+    tracks: data.tracks,
+    bounty: data.bounty,
+  });
 }
