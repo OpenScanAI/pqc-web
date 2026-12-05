@@ -26,7 +26,7 @@ export default function QsafeWidget() {
   if (loading) {
     return (
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-        <p className="text-sm text-[var(--text-muted)]">Loading QSAFE Index…</p>
+        <p className="text-sm text-[var(--text-muted)]">Loading PQ Chain Scorecard…</p>
       </div>
     );
   }
@@ -41,7 +41,7 @@ export default function QsafeWidget() {
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-lg font-semibold tracking-[-0.01em]">QSAFE Index</h3>
+        <h3 className="text-lg font-semibold tracking-[-0.01em]">PQ Chain Scorecard</h3>
         <Link href="/blockchains" className="text-sm text-[var(--accent)] hover:underline">
           View leaderboard →
         </Link>

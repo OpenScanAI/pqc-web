@@ -10,13 +10,13 @@ export default function BlockchainsPage() {
       <Nav />
       <main className="mx-auto max-w-[1100px] px-6 py-16">
         <p className="mb-4 text-xs font-semibold uppercase tracking-[0.28em] text-[var(--text-muted)]">
-          QSAFE Index
+          PQ Chain Scorecard
         </p>
         <h1 className="mb-4 text-4xl font-semibold tracking-[-0.025em] md:text-5xl">
           Quantum-secure blockchains
         </h1>
         <p className="mb-12 max-w-[60ch] text-[var(--text-muted)]">
-          Rankings by post-quantum cryptography readiness. Data sourced from the QSAFE Index.
+          Rankings by post-quantum cryptography readiness. Data from the PQ Chain Scorecard.
         </p>
         <QsafeLeaderboard />
       </main>
