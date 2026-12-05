@@ -89,7 +89,8 @@ python3 tls_pq_check.py example.com other-domain.com`}</Code>
               <li className="mb-2">Two forced probes isolate key exchange: one client offering only X25519, one offering only X25519MLKEM768. If the hybrid-only probe succeeds, the default handshake is inferred to negotiate the hybrid group, since TLS 1.3 servers select the strongest mutually supported group.</li>
               <li className="mb-2">The certificate signature algorithm is read from the certificate DER signature OID.</li>
               <li className="mb-2">Edge detection reads HTTP response headers (cf-ray, server, x-nf-request-id).</li>
-              <li className="mb-2">Grading: A = hybrid default, TLS 1.3 on, legacy off. B = modern TLS but hybrid missing or legacy on. C = classical-only posture with migration work required.</li>
+              <li className="mb-2">Scoring rubric: hybrid PQ default (40 pts), TLS 1.3 accepted (25 pts), TLS 1.0 rejected (15 pts), TLS 1.1 rejected (15 pts), classical X25519 fallback kept (5 pts). Unmeasured checks are excluded from the maximum. Grade caps apply when a legacy protocol is accepted, TLS 1.3 is off, or no hybrid group is supported.</li>
+              <li className="mb-2">Readiness levels: L4 = PQC Ready (A), L3 = Partially Ready (B), L2 = Not PQC Ready (C), L0 = Unreachable.</li>
             </ul>
           </Section>
 

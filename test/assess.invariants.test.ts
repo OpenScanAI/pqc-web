@@ -45,8 +45,30 @@ function show(c?: Case) {
 const holds = (pred: (c: Case) => boolean) => expect(show(counterexample(pred))).toBeUndefined();
 
 describe(`assess() invariants, exhaustive over ${CASES.length} inputs`, () => {
-  it("I1 grade and score agree: A=100, B=70, C=40, UNKNOWN=0", () =>
-    holds(({ a }) => ({ A: 100, B: 70, C: 40, UNKNOWN: 0 })[a.grade] === a.score));
+  it("I1 score equals the sum of rubric breakdown points", () =>
+    holds(({ a }) => a.score === a.breakdown.reduce((sum, b) => sum + b.points, 0)));
+
+  it("I1b on full probes, grade A implies score >= 90 and no grade cap", () =>
+    holds(({ scan, a }) => scan.source === "radar" || a.grade !== "A" || (a.score >= 90 && a.caps.length === 0)));
+
+  it("I1c grade B implies score >= 65 or a cap prevented A", () =>
+    holds(({ a }) =>
+      a.grade !== "B" ||
+      a.score >= 65 ||
+      a.caps.some((c) => c.includes("TLS 1.0") || c.includes("TLS 1.1") || c.includes("TLS 1.3"))));
+
+  it("I1d on full probes, legacy protocols accepted or TLS 1.3 off caps the grade at C", () =>
+    holds(({ scan, a }) =>
+      scan.source === "radar" ||
+      a.grade === "UNKNOWN" ||
+      (st(scan, "TLS 1.0") !== "accepted" && st(scan, "TLS 1.1") !== "accepted" && st(scan, "TLS 1.3") === "accepted") ||
+      a.grade === "C"));
+
+  it("I1e no PQ support caps the grade at B", () =>
+    holds(({ scan, a }) => {
+      const serverPq = scan.hybridOnly.ok || isPq(scan.handshake.group);
+      return serverPq || a.grade !== "A";
+    }));
 
   it("I2 grade A implies the default handshake used a PQ group", () =>
     holds(({ scan, a }) => a.grade !== "A" || isPq(scan.handshake.group)));
