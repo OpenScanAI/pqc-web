@@ -24,6 +24,7 @@ function* allScans(): Generator<ScanResult> {
       handshake: { ok: group !== undefined, group },
       classicalOnly: { ok: classical },
       hybridOnly: { ok: hybrid },
+      interop: { hrr: null, splitClientHello: null, unknownKeyshare: null },
       certSig, issuer: "", validTo: "", edge, source,
     };
   }

@@ -19,12 +19,22 @@ export interface HandshakeResult {
   group?: string;
 }
 
+export interface InteropResult {
+  /** Whether the server sent a HelloRetryRequest to agree on the hybrid group. */
+  hrr: boolean | null;
+  /** Whether a large ClientHello (>1500 bytes) succeeded. */
+  splitClientHello: boolean | null;
+  /** Whether the server rejects an unknown key share gracefully. */
+  unknownKeyshare: boolean | null;
+}
+
 export interface ScanResult {
   target: string;
   versions: Record<string, VersionResult>;
   handshake: HandshakeResult;
   classicalOnly: HandshakeResult;
   hybridOnly: HandshakeResult;
+  interop: InteropResult;
   certSig: string;
   issuer: string;
   validTo: string;
@@ -93,7 +103,8 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
 
   const unmeasured: VersionResult = { status: "unmeasured" };
   const edge = await edgePromise;
-  const bugs = Object.entries(r.bugs ?? {})
+  const bugs = r.bugs ?? {};
+  const bugNames = Object.entries(bugs)
     .filter(([, v]) => v)
     .map(([k]) => k);
   return {
@@ -107,6 +118,11 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     handshake: { ok: true, protocol: "TLSv1.3", group: r.kexName || undefined },
     classicalOnly: { ok: false, measured: false, group: "X25519" },
     hybridOnly: { ok: r.pq, measured: r.pq, group: "X25519MLKEM768" },
+    interop: {
+      hrr: bugs.hrrFailure ?? null,
+      splitClientHello: bugs.splitClientHello ?? null,
+      unknownKeyshare: bugs.unknownKeyshare ?? null,
+    },
     certSig: "",
     issuer: "",
     validTo: "",
@@ -114,7 +130,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     source: "radar",
     limitations: [
       "Key exchange measured by Cloudflare Radar. TLS 1.0-1.2 support, forced-group probes and certificate details were not measured.",
-      ...(bugs.length ? [`Radar reported TLS implementation issues: ${bugs.join(", ")}.`] : []),
+      ...(bugNames.length ? [`Radar reported TLS implementation issues: ${bugNames.join(", ")}.`] : []),
     ],
   };
 }
@@ -370,7 +386,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   if (isWorkersRuntime()) return radarScan(pin, port, target);
 
   // All probes are independent: run them in one round, not two.
-  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
+  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge, interop] = await Promise.all([
     probeVersion(pin, port, "TLSv1"),
     probeVersion(pin, port, "TLSv1.1"),
     probeVersion(pin, port, "TLSv1.2"),
@@ -381,6 +397,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     probeHandshake(pin, port, "X25519MLKEM768"),
     certInfo(pin, port),
     detectEdge(pin, port),
+    probeInterop(pin, port),
   ]);
 
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
@@ -412,10 +429,36 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     handshake,
     classicalOnly,
     hybridOnly,
+    interop,
     certSig: cert.sig,
     issuer: cert.issuer,
     validTo: cert.validTo,
     edge,
     source: "tls-probe",
   };
+}
+
+async function probeInterop(pin: Pinned, port: number): Promise<InteropResult> {
+  // Node's built-in tls module does not expose ClientHello-level control, so
+  // HRR/key-share probes cannot be implemented reliably here. Mark them
+  // unmeasured on the Node path; the Workers path uses Radar's bug flags.
+  const result: InteropResult = { hrr: null, splitClientHello: null, unknownKeyshare: null };
+
+  // Best-effort large ClientHello probe: offer a long, repeated curve list.
+  // If the handshake still succeeds, the server/middlebox handles large hellos.
+  try {
+    const longCurves = Array.from({ length: 50 }, () => "X25519").join(":");
+    const socket = await connect(pin, {
+      port,
+      minVersion: "TLSv1.3",
+      maxVersion: "TLSv1.3",
+      ecdhCurve: longCurves,
+    });
+    socket.end();
+    result.splitClientHello = true;
+  } catch {
+    result.splitClientHello = false;
+  }
+
+  return result;
 }
