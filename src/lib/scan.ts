@@ -217,14 +217,7 @@ async function probeHandshake(
   }
 }
 
-// Certificate signature OID byte patterns found inside the DER.
-const SIG_OIDS: Array<[string, number[]]> = [
-  ["ecdsa-with-SHA256", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]],
-  ["ecdsa-with-SHA384", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]],
-  ["sha256WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b]],
-  ["sha384WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c]],
-  ["sha1WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05]],
-];
+import { readCertSignatureAlgorithm } from "./cert";
 
 async function certInfo(
   pin: Pinned,
@@ -235,13 +228,7 @@ async function certInfo(
     const cert = socket.getPeerCertificate(true);
     socket.end();
     if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
-    let sig = "";
-    for (const [name, oid] of SIG_OIDS) {
-      if ((cert.raw as Buffer).includes(Buffer.from(oid))) {
-        sig = name;
-        break;
-      }
-    }
+    const sig = readCertSignatureAlgorithm(cert.raw as Buffer);
     const issuer =
       cert.issuer && typeof cert.issuer === "object"
         ? ((cert.issuer as Record<string, string>).O ??
