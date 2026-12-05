@@ -3,7 +3,6 @@
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
 import { buildPdf } from "@/lib/pdf-report";
-import QsafeScorecard from "@/components/qsafe-scorecard";
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -192,9 +191,6 @@ export default function DashboardClient() {
               <span className="text-[var(--text-muted)]">/100</span>
             </div>
           </div>
-
-          {/* QSAFE chain scorecard */}
-          <QsafeScorecard target={result.target ?? ""} />
 
           {/* Previous comparison */}
           {result.previous && (
