@@ -29,10 +29,13 @@ function rateLimited(client: string): boolean {
 
 const DOMAIN_RE =
   /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*$/;
+const SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//;
 
 function validateTarget(raw: string): { target?: string; error?: string } {
   if (!raw) return { error: "Domain is required." };
-  let host = raw.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
+  const value = raw.trim().toLowerCase();
+  const hasScheme = SCHEME_RE.test(value);
+  let host = value.replace(SCHEME_RE, "").split("/")[0];
   if (host.includes(":") && !host.startsWith("[")) {
     const idx = host.lastIndexOf(":");
     const port = host.slice(idx + 1);
@@ -40,7 +43,7 @@ function validateTarget(raw: string): { target?: string; error?: string } {
     else return { error: "Invalid port." };
   }
   if (!DOMAIN_RE.test(host)) return { error: "Invalid domain name." };
-  return { target: raw.trim() };
+  return { target: hasScheme ? value : `https://${host}` };
 }
 
 export async function POST(request: Request) {

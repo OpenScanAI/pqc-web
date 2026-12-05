@@ -121,12 +121,12 @@ if (data.assessment.grade === "C") {
 
           <Section id="repo" title="Source">
             <a
-              href="https://github.com/OpenScanAI/pqc-web"
+              href="https://github.com/XDCIndia/pqc-web"
               target="_blank"
               rel="noopener noreferrer"
               className="text-[var(--accent)] hover:underline"
             >
-              github.com/OpenScanAI/pqc-web
+              github.com/XDCIndia/pqc-web
             </a>
           </Section>
         </div>
