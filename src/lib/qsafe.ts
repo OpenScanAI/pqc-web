@@ -30,6 +30,32 @@ const QSAFE_BASE = "https://qsafe-index.vercel.app";
 const QSAFE_BUNDLE_RE = /\/assets\/index-[A-Za-z0-9_-]+\.js/;
 const FIRST_CHAIN_MARKER = `[{id:\`starknet\`,name:\`StarkNet\``;
 
+export const XDC_CHAIN: QsafeChain = {
+  id: "xdc",
+  name: "XDC Network",
+  symbol: "XDC",
+  pair: "XDC / PQ",
+  rank: 7,
+  pqScore: 66,
+  delta: 1.5,
+  tier: "hardening",
+  signature: "ECDSA / PQ research",
+  proofSystem: "XDPoS 2.0 + EVM",
+  quantumRisk: "Moderate",
+  age: "Research / Testnet",
+  color: "#00D09C",
+  logo: "/logos/xdc.svg",
+  why: "XDC is actively testing post-quantum transition paths through the xOne research effort. xOneRS has produced tagged execution payloads on Ethereum's pq-devnet-1, and XDC's research covers wallet signing, account recovery, and validator signatures across clients.",
+  roadmap: "Continue pq-devnet testing, wallet/recovery migration experiments, and cross-client validator signature upgrades before any production rollout.",
+};
+
+function mergeXdcNetwork(chains: QsafeChain[]): QsafeChain[] {
+  const merged = chains.some((c) => c.id === XDC_CHAIN.id) ? [...chains] : [...chains, XDC_CHAIN];
+  return merged
+    .sort((a, b) => b.pqScore - a.pqScore)
+    .map((c, i) => ({ ...c, rank: i + 1 }));
+}
+
 function findArrayBounds(source: string, startIndex: number): { start: number; end: number } | undefined {
   let depth = 0;
   let inString: "`" | "\"" | "'" | undefined;
@@ -155,11 +181,11 @@ export async function fetchQsafeRankings(): Promise<QsafeRankings> {
     const chains = parseRankingsFromBundle(bundle);
     if (!chains || chains.length === 0) throw new Error("No QSAFE chains extracted from bundle.");
 
-    return { chains, fetchedAt: new Date().toISOString() };
+    return { chains: mergeXdcNetwork(chains), fetchedAt: new Date().toISOString() };
   } catch (err) {
     // Fall back to the bundled snapshot so the site never breaks.
     return {
-      chains: snapshot as QsafeChain[],
+      chains: mergeXdcNetwork(snapshot as QsafeChain[]),
       fetchedAt: new Date().toISOString(),
     };
   }

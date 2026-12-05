@@ -77,9 +77,11 @@ describe("fetchQsafeRankings", () => {
     }));
 
     const result = await fetchQsafeRankings();
-    expect(result.chains).toHaveLength(2);
+    expect(result.chains).toHaveLength(3);
     expect(result.chains[0].id).toBe("starknet");
-    expect(result.chains[1].id).toBe("bitcoin");
+    expect(result.chains[1].id).toBe("xdc");
+    expect(result.chains[2].id).toBe("bitcoin");
+    expect(result.chains[1].rank).toBe(2);
     expect(result.fetchedAt).toBeDefined();
 
     vi.unstubAllGlobals();
@@ -91,6 +93,7 @@ describe("fetchQsafeRankings", () => {
     const result = await fetchQsafeRankings();
     expect(result.chains.length).toBeGreaterThan(0);
     expect(result.chains.some((c) => c.id === "starknet")).toBe(true);
+    expect(result.chains.some((c) => c.id === "xdc")).toBe(true);
 
     vi.unstubAllGlobals();
   });
@@ -100,6 +103,7 @@ describe("fetchQsafeRankings", () => {
 
     const result = await fetchQsafeRankings();
     expect(result.chains.length).toBeGreaterThan(0);
+    expect(result.chains.some((c) => c.id === "xdc")).toBe(true);
 
     vi.unstubAllGlobals();
   });
