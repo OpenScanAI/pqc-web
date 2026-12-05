@@ -2,23 +2,28 @@
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
 
+export interface Finding {
+  code: string;
+  message: string;
+}
+
 export interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
   score: number;
   label: string;
   summary: string;
-  drop: string[];
-  upgrade: string[];
-  later: string[];
-  fine: string[];
+  drop: Finding[];
+  upgrade: Finding[];
+  later: Finding[];
+  fine: Finding[];
 }
 
 export function assess(scan: ScanResult): Assessment {
   const v = scan.versions;
-  const drop: string[] = [];
-  const upgrade: string[] = [];
-  const later: string[] = [];
-  const fine: string[] = [];
+  const drop: Finding[] = [];
+  const upgrade: Finding[] = [];
+  const later: Finding[] = [];
+  const fine: Finding[] = [];
 
   // Decide reachability first: advice about an endpoint that never answered
   // would be invented (it used to say "Enable TLS 1.3" for a dead host).
@@ -36,15 +41,15 @@ export function assess(scan: ScanResult): Assessment {
 
   for (const label of ["TLS 1.0", "TLS 1.1"] as const) {
     const status = v[label].status;
-    if (status === "accepted") drop.push(`${label} is still accepted. Turn it off.`);
-    else if (status === "rejected") fine.push(`${label} is rejected.`);
+    if (status === "accepted") drop.push({ code: `LEGACY_${label.replace(/\s/g, "")}`, message: `${label} is still accepted. Turn it off.` });
+    else if (status === "rejected") fine.push({ code: `${label.replace(/\s/g, "")}_OFF`, message: `${label} is rejected.` });
   }
 
   const tls13Status = v["TLS 1.3"].status;
   if (tls13Status === "accepted") {
-    fine.push("TLS 1.3 is accepted.");
+    fine.push({ code: "TLS13_OK", message: "TLS 1.3 is accepted." });
   } else if (tls13Status !== "unmeasured") {
-    upgrade.push("TLS 1.3 was not accepted. Enable TLS 1.3.");
+    upgrade.push({ code: "TLS13_MISSING", message: "TLS 1.3 was not accepted. Enable TLS 1.3." });
   }
 
   const defaultGroup = scan.handshake.group;
@@ -54,35 +59,39 @@ export function assess(scan: ScanResult): Assessment {
   const serverPq = scan.hybridOnly.ok || defaultPq;
 
   if (defaultPq) {
-    fine.push(`Default handshake used hybrid post-quantum key exchange (${defaultGroup}).`);
+    fine.push({ code: "HYBRID_DEFAULT_OK", message: `Default handshake used hybrid post-quantum key exchange (${defaultGroup}).` });
   } else if (serverPq) {
-    upgrade.push(
-      "The server can do hybrid post-quantum key exchange (X25519MLKEM768), but the default handshake used a classical group. Prefer the hybrid group."
-    );
+    upgrade.push({
+      code: "HYBRID_NOT_DEFAULT",
+      message: "The server can do hybrid post-quantum key exchange (X25519MLKEM768), but the default handshake used a classical group. Prefer the hybrid group.",
+    });
   } else {
     const where = scan.edge !== "unknown" ? scan.edge : "the host or CDN";
-    upgrade.push(
-      `No hybrid post-quantum key exchange (X25519MLKEM768) was negotiated. Turn it on at ${where}.`
-    );
+    upgrade.push({
+      code: "NO_HYBRID_KEX",
+      message: `No hybrid post-quantum key exchange (X25519MLKEM768) was negotiated. Turn it on at ${where}.`,
+    });
   }
 
   if (scan.classicalOnly.ok) {
-    fine.push(
-      "Classical X25519 is still accepted as a fallback. That is normal for older clients. Do not remove it yet."
-    );
+    fine.push({
+      code: "CLASSICAL_FALLBACK_OK",
+      message: "Classical X25519 is still accepted as a fallback. That is normal for older clients. Do not remove it yet.",
+    });
   }
 
   const sig = scan.certSig.toLowerCase();
   if (sig.includes("rsa") || sig.includes("ecdsa")) {
-    later.push(
-      `Certificate signature is ${scan.certSig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`
-    );
+    later.push({
+      code: "CERT_CLASSICAL",
+      message: `Certificate signature is ${scan.certSig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`,
+    });
   }
 
   if (scan.source === "radar") {
     // Only the default key exchange was measured. Grade on that alone and
     // say what was not checked.
-    later.push(...(scan.limitations ?? []));
+    later.push(...(scan.limitations ?? []).map((message) => ({ code: "RADAR_LIMITATION", message })));
     if (defaultPq) {
       return {
         grade: "A",

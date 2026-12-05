@@ -1,16 +1,22 @@
 // Shared detailed PDF report builder used by the homepage scanner and
 // the dashboard. Client-side (jsPDF) so no backend rendering is needed.
 import { jsPDF } from "jspdf";
+import { lookupRemediation } from "./remediation";
+
+interface Finding {
+  code: string;
+  message: string;
+}
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
   score: number;
   label: string;
   summary: string;
-  drop: string[];
-  upgrade: string[];
-  later: string[];
-  fine: string[];
+  drop: Finding[];
+  upgrade: Finding[];
+  later: Finding[];
+  fine: Finding[];
 }
 
 
@@ -230,7 +236,7 @@ export function buildPdf(data: ReportData): Blob {
   y += 4;
 
   // ---------- Findings ----------
-  const findingSection = (title: string, items: string[], color: [number, number, number]) => {
+  const findingSection = (title: string, items: Finding[], color: [number, number, number]) => {
     ensureSpace(16);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
@@ -244,7 +250,7 @@ export function buildPdf(data: ReportData): Blob {
       doc.text("  None.", margin, y);
       y += 6;
     }
-    for (const item of items) bullet(item);
+    for (const item of items) bullet(item.message);
     y += 3;
   };
 
@@ -254,48 +260,35 @@ export function buildPdf(data: ReportData): Blob {
   findingSection("LATER", a.later, [90, 100, 115]);
   findingSection("ALREADY FINE", a.fine, [15, 118, 110]);
 
-  // ---------- Remediation roadmap ----------
-  ensureSpace(30);
-  heading("Remediation roadmap");
-  const roadmapItems: Array<[string, string]> = [];
-  if (a.drop.length) {
-    roadmapItems.push([
-      "1. Remove legacy protocols",
-      "Disable TLS 1.0 and TLS 1.1 at the host or CDN. Keep TLS 1.2 and TLS 1.3.",
-    ]);
-  }
+  // ---------- Remediation appendix ----------
   if (a.upgrade.length) {
-    roadmapItems.push([
-      `${roadmapItems.length + 1}. Apply upgrades`,
-      a.upgrade.join(" "),
-    ]);
-  }
-  roadmapItems.push([
-    `${roadmapItems.length + 1}. Keep the classical fallback`,
-    "Classical X25519 must remain enabled so older clients keep connecting. Removing it is not part of current guidance.",
-  ]);
-  roadmapItems.push([
-    `${roadmapItems.length + 1}. Watch certificates later`,
-    "Public CAs do not issue ML-DSA certificates at scale yet. Track CA/Browser Forum work instead of replacing certificates early.",
-  ]);
-  roadmapItems.push([
-    `${roadmapItems.length + 1}. Verify on a schedule`,
-    "Re-scan after each change and monitor grade changes over time. Configuration drift silently regresses posture.",
-  ]);
-  for (const [title, body] of roadmapItems) {
-    ensureSpace(16);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.setTextColor(...INK);
-    doc.text(title, margin, y);
-    y += 5;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(...BODY);
-    const lines = doc.splitTextToSize(body, width);
-    ensureSpace(lines.length * 4.5 + 4);
-    doc.text(lines, margin, y);
-    y += lines.length * 4.5 + 5;
+    ensureSpace(30);
+    heading("Remediation snippets");
+    for (const finding of a.upgrade) {
+      const remediation = lookupRemediation(finding.code, data.edge ?? "unknown");
+      ensureSpace(30);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(...INK);
+      doc.text(remediation.title, margin, y);
+      y += 5;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(...BODY);
+      const msgLines = doc.splitTextToSize(finding.message, width);
+      doc.text(msgLines, margin, y);
+      y += msgLines.length * 4.5 + 3;
+      doc.setFillColor(245, 246, 248);
+      const snippetLines = doc.splitTextToSize(remediation.snippet, width - 8);
+      const boxH = snippetLines.length * 4.5 + 8;
+      ensureSpace(boxH + 6);
+      doc.rect(margin, y - 2, width, boxH, "F");
+      doc.setFont("courier", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(...INK);
+      doc.text(snippetLines, margin + 4, y + 4);
+      y += boxH + 6;
+    }
   }
 
   // ---------- Grading criteria ----------

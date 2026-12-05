@@ -3,16 +3,22 @@
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
 import { buildPdf } from "@/lib/pdf-report";
+import { lookupRemediation } from "@/lib/remediation";
+
+interface Finding {
+  code: string;
+  message: string;
+}
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
   score: number;
   label: string;
   summary: string;
-  drop: string[];
-  upgrade: string[];
-  later: string[];
-  fine: string[];
+  drop: Finding[];
+  upgrade: Finding[];
+  later: Finding[];
+  fine: Finding[];
 }
 
 interface ScanResponse {
@@ -62,6 +68,52 @@ function EvidenceRow({ label, value, note }: { label: string; value: string; not
         {note && <span className="block text-xs text-[var(--text-muted)]">{note}</span>}
       </span>
     </div>
+  );
+}
+
+function RemediationBlock({ finding, edge }: { finding: Finding; edge: string }) {
+  const [copied, setCopied] = useState(false);
+  const remediation = lookupRemediation(finding.code, edge);
+
+  async function copySnippet() {
+    try {
+      await navigator.clipboard.writeText(remediation.snippet);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Ignore clipboard errors.
+    }
+  }
+
+  return (
+    <li className="text-sm leading-relaxed">
+      <p className="mb-2">{finding.message}</p>
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="font-mono text-xs uppercase tracking-widest text-[var(--text-muted)]">{remediation.title}</span>
+          <button
+            type="button"
+            onClick={copySnippet}
+            className="rounded-md bg-[var(--bg-elevated)] px-2 py-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-relaxed text-slate-300">
+          {remediation.snippet}
+        </pre>
+        {remediation.docsUrl && (
+          <a
+            href={remediation.docsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-block text-xs text-[var(--accent)] hover:underline"
+          >
+            Documentation →
+          </a>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -261,31 +313,35 @@ export default function DashboardClient() {
                 [
                   ["Drop", a.drop, "text-red-300"],
                   ["Later", a.later, "text-slate-300"],
-                ] as Array<[string, string[], string]>
+                ] as Array<[string, Finding[], string]>
               ).map(([heading, items, color]) => (
                 <div key={heading} className="mb-6">
                   <h3 className={`mb-2 font-mono text-xs uppercase tracking-[0.2em] ${color}`}>{heading}</h3>
                   <ul className="list-disc pl-4 text-sm leading-relaxed">
-                    {(items.length ? items : ["None."]).map((item, i) => (
-                      <li key={i} className="mb-2">{item}</li>
+                    {(items.length ? items : [{ code: "NONE", message: "None." }]).map((item, i) => (
+                      <li key={i} className="mb-2">{item.message}</li>
                     ))}
                   </ul>
                 </div>
               ))}
               <h3 className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-emerald-300">Already fine</h3>
               <ul className="list-disc pl-4 text-sm leading-relaxed">
-                {(a.fine.length ? a.fine : ["None."]).map((item, i) => (
-                  <li key={i} className="mb-2">{item}</li>
+                {(a.fine.length ? a.fine : [{ code: "NONE", message: "None." }]).map((item, i) => (
+                  <li key={i} className="mb-2">{item.message}</li>
                 ))}
               </ul>
             </div>
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
               <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Remediation</h2>
-              <ul className="list-disc pl-4 text-sm leading-relaxed">
-                {(a.upgrade.length ? a.upgrade : ["No upgrade needed."]).map((item, i) => (
-                  <li key={i} className="mb-3">{item}</li>
-                ))}
-              </ul>
+              {a.upgrade.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">No upgrade needed.</p>
+              ) : (
+                <ul className="space-y-5">
+                  {a.upgrade.map((finding) => (
+                    <RemediationBlock key={finding.code} finding={finding} edge={result.edge ?? "unknown"} />
+                  ))}
+                </ul>
+              )}
               <p className="mt-6 border-t border-[var(--border)] pt-4 text-xs leading-relaxed text-[var(--text-muted)]">
                 Scope note: hybrid key exchange on the public handshake is one layer of PQC readiness.
                 It does not make a domain fully quantum-safe - certificates, internal services, and
