@@ -31,6 +31,7 @@ export interface ReportData {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  groups?: Record<string, "accepted" | "rejected" | "unmeasured">;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -228,6 +229,32 @@ export function buildPdf(data: ReportData): Blob {
   keyValue("Certificate valid to", data.validTo || "unknown");
   keyValue("Edge", data.edge || "unknown", "HTTP response headers");
   y += 4;
+
+  // ---------- Key exchange groups ----------
+  const groupEntries = Object.entries(data.groups ?? {});
+  if (groupEntries.length) {
+    ensureSpace(groupEntries.length * 7 + 24);
+    heading("Key exchange groups");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text("GROUP", margin, y);
+    doc.text("STATUS", margin + width - 40, y, { align: "right" });
+    y += 6;
+    doc.line(margin, y - 2, margin + width, y - 2);
+    for (const [group, status] of groupEntries) {
+      doc.setFont("courier", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(...INK);
+      doc.text(group, margin, y);
+      const statusColor: [number, number, number] =
+        status === "accepted" ? [15, 118, 110] : status === "rejected" ? [180, 60, 60] : [120, 120, 130];
+      doc.setTextColor(...statusColor);
+      doc.text(status.toUpperCase(), margin + width - 40, y, { align: "right" });
+      y += 7;
+    }
+    y += 6;
+  }
 
   // ---------- Findings ----------
   const findingSection = (title: string, items: string[], color: [number, number, number]) => {

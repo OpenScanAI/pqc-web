@@ -25,6 +25,7 @@ export interface ScanResult {
   handshake: HandshakeResult;
   classicalOnly: HandshakeResult;
   hybridOnly: HandshakeResult;
+  groups: Record<string, "accepted" | "rejected" | "unmeasured">;
   certSig: string;
   issuer: string;
   validTo: string;
@@ -35,6 +36,23 @@ export interface ScanResult {
   /** Checks the engine could not run. Shown to the user. */
   limitations?: string[];
 }
+
+// IANA-registered key exchange groups that the scanner attempts in isolation.
+// Hybrid PQ groups are listed first so the summary reflects readiness quickly.
+export const PQ_GROUPS = [
+  "X25519MLKEM768",
+  "SecP256r1MLKEM768",
+  "SecP384r1MLKEM1024",
+  "MLKEM768",
+  "MLKEM1024",
+  "X25519",
+  "secp256r1",
+  "secp384r1",
+  "secp521r1",
+  "ffdhe2048",
+  "ffdhe3072",
+  "ffdhe4096",
+];
 
 /** The scanner cannot produce a real result on this deployment. */
 export class ScannerUnavailableError extends Error {}
@@ -96,6 +114,10 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
   const bugs = Object.entries(r.bugs ?? {})
     .filter(([, v]) => v)
     .map(([k]) => k);
+  const groups: ScanResult["groups"] = {};
+  for (const g of PQ_GROUPS) groups[g] = "unmeasured";
+  if (r.kexName) groups[r.kexName] = "accepted";
+
   return {
     target,
     versions: {
@@ -107,6 +129,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     handshake: { ok: true, protocol: "TLSv1.3", group: r.kexName || undefined },
     classicalOnly: { ok: false, measured: false, group: "X25519" },
     hybridOnly: { ok: r.pq, measured: r.pq, group: "X25519MLKEM768" },
+    groups,
     certSig: "",
     issuer: "",
     validTo: "",
@@ -358,6 +381,25 @@ export function parseTarget(rawTarget: string): { host: string; port: number; ta
   return { host, port, target: `${host}:${port}` };
 }
 
+async function probeGroups(pin: Pinned, port: number): Promise<ScanResult["groups"]> {
+  const result: ScanResult["groups"] = {};
+  // Probe groups with limited concurrency to avoid overwhelming the target.
+  const CONCURRENCY = 3;
+  for (let i = 0; i < PQ_GROUPS.length; i += CONCURRENCY) {
+    const batch = PQ_GROUPS.slice(i, i + CONCURRENCY);
+    const outcomes = await Promise.all(
+      batch.map(async (group) => {
+        const res = await probeHandshake(pin, port, group);
+        return { group, accepted: res.ok };
+      })
+    );
+    for (const { group, accepted } of outcomes) {
+      result[group] = accepted ? "accepted" : "rejected";
+    }
+  }
+  return result;
+}
+
 export async function scan(rawTarget: string): Promise<ScanResult> {
   const { host, port, target } = parseTarget(rawTarget);
 
@@ -370,7 +412,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   if (isWorkersRuntime()) return radarScan(pin, port, target);
 
   // All probes are independent: run them in one round, not two.
-  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
+  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge, groups] = await Promise.all([
     probeVersion(pin, port, "TLSv1"),
     probeVersion(pin, port, "TLSv1.1"),
     probeVersion(pin, port, "TLSv1.2"),
@@ -381,6 +423,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     probeHandshake(pin, port, "X25519MLKEM768"),
     certInfo(pin, port),
     detectEdge(pin, port),
+    probeGroups(pin, port),
   ]);
 
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
@@ -412,6 +455,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     handshake,
     classicalOnly,
     hybridOnly,
+    groups,
     certSig: cert.sig,
     issuer: cert.issuer,
     validTo: cert.validTo,
