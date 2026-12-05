@@ -72,6 +72,12 @@ export function assess(scan: ScanResult): Assessment {
     );
   }
 
+  if (scan.inconsistent && scan.perAddress && scan.perAddress.length > 1) {
+    drop.push(
+      `Resolved addresses disagree on key exchange: ${scan.perAddress.map((a) => `${a.ip}=${a.group ?? "unknown"}`).join(", ")}. All endpoints should offer the same posture.`
+    );
+  }
+
   const sig = scan.certSig.toLowerCase();
   if (sig.includes("rsa") || sig.includes("ecdsa")) {
     later.push(

@@ -30,6 +30,8 @@ interface ScanResponse {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  perAddress?: Array<{ ip: string; group?: string; tls13: boolean }>;
+  inconsistent?: boolean;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -253,6 +255,45 @@ export default function DashboardClient() {
             <EvidenceRow label="Certificate valid to" value={result.validTo || "unknown"} />
             <EvidenceRow label="Edge" value={result.edge || "unknown"} note="HTTP response headers" />
           </div>
+
+          {/* Per-address results */}
+          {result.perAddress && result.perAddress.length > 1 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">
+                Per-address results
+                {result.inconsistent && (
+                  <span className="ml-3 rounded-full bg-red-400/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-red-400">
+                    Inconsistent
+                  </span>
+                )}
+              </h2>
+              <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-[var(--border)] bg-[var(--bg)]">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-mono text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">IP</th>
+                      <th className="px-4 py-3 text-left font-mono text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">Key exchange</th>
+                      <th className="px-4 py-3 text-left font-mono text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">TLS 1.3</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.perAddress.map((addr) => (
+                      <tr key={addr.ip} className="border-b border-[var(--border)] last:border-0">
+                        <td className="px-4 py-3 font-mono">{addr.ip}</td>
+                        <td className="px-4 py-3 font-mono">{addr.group ?? "unknown"}</td>
+                        <td className="px-4 py-3">{addr.tls13 ? "Yes" : "No"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {result.perAddress.length >= 8 && (
+                <p className="mt-3 text-xs text-[var(--text-muted)]">
+                  Probed the first 8 resolved addresses.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Findings + remediation */}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">

@@ -19,6 +19,12 @@ export interface HandshakeResult {
   group?: string;
 }
 
+export interface AddressResult {
+  ip: string;
+  group?: string;
+  tls13: boolean;
+}
+
 export interface ScanResult {
   target: string;
   versions: Record<string, VersionResult>;
@@ -34,6 +40,10 @@ export interface ScanResult {
   source?: "tls-probe" | "radar";
   /** Checks the engine could not run. Shown to the user. */
   limitations?: string[];
+  /** Per-address handshake results, when more than one address was resolved. */
+  perAddress?: AddressResult[];
+  /** True when resolved addresses disagree on key exchange. */
+  inconsistent?: boolean;
 }
 
 /** The scanner cannot produce a real result on this deployment. */
@@ -358,6 +368,38 @@ export function parseTarget(rawTarget: string): { host: string; port: number; ta
   return { host, port, target: `${host}:${port}` };
 }
 
+const MAX_ADDRESSES = 8;
+
+async function probeAllAddresses(
+  host: string,
+  port: number,
+  addresses: string[],
+  primaryAddr: string
+): Promise<{ perAddress: AddressResult[]; inconsistent: boolean }> {
+  const unique = addresses.slice(0, MAX_ADDRESSES);
+  const results = await Promise.all(
+    unique.map(async (addr) => {
+      const pin: Pinned = { host, addr };
+      const [defaultHandshake, hybridOnly] = await Promise.all([
+        probeHandshake(pin, port),
+        probeHandshake(pin, port, "X25519MLKEM768"),
+      ]);
+      let group = defaultHandshake.group;
+      if (!group && hybridOnly.ok) group = "X25519MLKEM768";
+      else if (!group) group = undefined;
+      return {
+        ip: addr,
+        group,
+        tls13: defaultHandshake.protocol === "TLSv1.3" || defaultHandshake.protocol === "TLS1.3",
+      };
+    })
+  );
+
+  const groups = results.map((r) => r.group).filter(Boolean);
+  const inconsistent = new Set(groups).size > 1;
+  return { perAddress: results, inconsistent };
+}
+
 export async function scan(rawTarget: string): Promise<ScanResult> {
   const { host, port, target } = parseTarget(rawTarget);
 
@@ -401,6 +443,10 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     else if (classicalOnly.ok) handshake.group = "X25519";
   }
 
+  const perAddr = resolution.addresses.length > 1
+    ? await probeAllAddresses(host, port, resolution.addresses, resolution.addresses[0])
+    : undefined;
+
   return {
     target,
     versions: {
@@ -417,5 +463,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     validTo: cert.validTo,
     edge,
     source: "tls-probe",
+    perAddress: perAddr?.perAddress,
+    inconsistent: perAddr?.inconsistent,
   };
 }
