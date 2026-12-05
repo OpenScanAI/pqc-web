@@ -69,7 +69,7 @@ export default function Home() {
                 Assess a domain
               </a>
               <a
-                href="https://github.com/OpenScanAI/pqc-web"
+                href="https://github.com/XDCIndia/pqc-web"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn-push rounded-full border border-[var(--border)] px-7 py-3.5 font-semibold transition hover:border-[var(--accent)]"
