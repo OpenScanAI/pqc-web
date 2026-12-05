@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getScan } from "@/lib/history";
+import { createHistoryStore } from "@/lib/history";
 
 export const maxDuration = 30;
 
@@ -8,7 +8,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const scan = await getScan(id);
+  const store = await createHistoryStore().catch(() => null);
+  const scan = await store?.get(id).catch(() => undefined);
   if (!scan) {
     return NextResponse.json({ ok: false, error: "Scan not found." }, { status: 404 });
   }

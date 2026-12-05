@@ -3,7 +3,7 @@ import { scan, parseTarget, ScannerUnavailableError, TargetRefusedError } from "
 import { getCached, putCached } from "@/lib/scan-cache";
 import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
-import { saveScan, listScans, type StoredScan } from "@/lib/history";
+import { createHistoryStore, type StoredScan } from "@/lib/history";
 
 export const maxDuration = 60;
 
@@ -88,9 +88,10 @@ export async function POST(request: Request) {
       edge: result.edge,
       data: payload,
     };
-    const stored = await listScans(result.target).catch(() => [] as StoredScan[]);
+    const store = await createHistoryStore().catch(() => null);
+    const stored = await store?.list(result.target).catch(() => [] as StoredScan[]) ?? [];
     const previous = stored[0];
-    await saveScan(entry).catch(() => undefined);
+    await store?.save(entry).catch(() => undefined);
 
     const response = {
       ...payload,
