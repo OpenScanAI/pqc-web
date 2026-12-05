@@ -40,7 +40,7 @@ function counterexample(pred: (c: Case) => boolean): Case | undefined {
 function show(c?: Case) {
   if (!c) return undefined;
   const s = c.scan;
-  return { versions: LABELS.map((l) => `${l}=${st(s, l)}`).join(" "), group: s.handshake.group, hybrid: s.hybridOnly.ok, source: s.source, grade: c.a.grade, upgrade: c.a.upgrade, drop: c.a.drop };
+  return { versions: LABELS.map((l) => `${l}=${st(s, l)}`).join(" "), group: s.handshake.group, hybrid: s.hybridOnly.ok, source: s.source, grade: c.a.grade, upgrade: c.a.upgrade.map((f) => f.message), drop: c.a.drop.map((f) => f.message) };
 }
 const holds = (pred: (c: Case) => boolean) => expect(show(counterexample(pred))).toBeUndefined();
 
@@ -57,7 +57,7 @@ describe(`assess() invariants, exhaustive over ${CASES.length} inputs`, () => {
 
   it("I4 an unmeasured value never produces a finding about it", () =>
     holds(({ scan, a }) => LABELS.every((l) => st(scan, l) !== "unmeasured" ||
-      ![...a.drop, ...a.upgrade].some((f) => f.includes(l)))));
+      ![...a.drop, ...a.upgrade].some((f) => f.message.includes(l)))));
 
   it("I5 an unreachable endpoint gets no remediation advice", () =>
     holds(({ a }) => a.grade !== "UNKNOWN" || (a.drop.length === 0 && a.upgrade.length === 0)));
@@ -66,10 +66,10 @@ describe(`assess() invariants, exhaustive over ${CASES.length} inputs`, () => {
     holds(({ scan, a }) => LABELS.every((l) => {
       const s = st(scan, l);
       const all = [...a.drop, ...a.upgrade, ...a.fine];
-      if (all.some((f) => f.startsWith(`${l} is still accepted`)) && s !== "accepted") return false;
-      if (all.some((f) => f.startsWith(`${l} is rejected`)) && s !== "rejected") return false;
-      if (all.some((f) => f.startsWith(`${l} is accepted`)) && s !== "accepted") return false;
-      if (all.some((f) => f.startsWith(`${l} was not accepted`)) && s === "accepted") return false;
+      if (all.some((f) => f.message.startsWith(`${l} is still accepted`)) && s !== "accepted") return false;
+      if (all.some((f) => f.message.startsWith(`${l} is rejected`)) && s !== "rejected") return false;
+      if (all.some((f) => f.message.startsWith(`${l} is accepted`)) && s !== "accepted") return false;
+      if (all.some((f) => f.message.startsWith(`${l} was not accepted`)) && s === "accepted") return false;
       return true;
     })));
 
