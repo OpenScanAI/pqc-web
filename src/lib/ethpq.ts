@@ -64,6 +64,7 @@ export const ETHPQ_TRACK_REPOS: Record<string, string> = {
   "keccak-proving": "MuncleUscles/keccak-proving",
   "pq-evm-blueprints": "MuncleUscles/pq-evm-blueprints",
   "verified-ethereum": "MuncleUscles/verified-ethereum",
+  "pq-ratchets": "MuncleUscles/pq-ratchets",
 };
 
 export interface EthpqPriorArt {
