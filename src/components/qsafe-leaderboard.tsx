@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import type { QsafeChain, QsafeTier } from "@/lib/qsafe";
 import { buildChainXShareUrl } from "@/lib/qsafe-share";
@@ -138,8 +139,8 @@ export default function QsafeLeaderboard() {
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+        <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="border-b border-[var(--border)] bg-[var(--bg)] text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">
             <tr>
               <SortHeader label="#" sortKey="rank" current={sortKey} dir={sortDir} onClick={toggleSort} />
@@ -149,6 +150,7 @@ export default function QsafeLeaderboard() {
               <SortHeader label="Signature" sortKey="signature" current={sortKey} dir={sortDir} onClick={toggleSort} />
               <SortHeader label="Proof system" sortKey="proofSystem" current={sortKey} dir={sortDir} onClick={toggleSort} />
               <SortHeader label="Risk" sortKey="quantumRisk" current={sortKey} dir={sortDir} onClick={toggleSort} />
+              <th className="px-4 py-3 font-medium">Δ 7d</th>
             </tr>
           </thead>
           <tbody>
@@ -160,8 +162,13 @@ export default function QsafeLeaderboard() {
               >
                 <td className="px-4 py-3 font-mono text-[var(--text-muted)]">#{c.rank}</td>
                 <td className="px-4 py-3 font-medium">
-                  <span className="block">{c.name}</span>
-                  <span className="text-xs text-[var(--text-muted)]">{c.symbol}</span>
+                  <span className="flex items-center gap-3">
+                    <ChainLogo chain={c} />
+                    <span>
+                      <span className="block">{c.name}</span>
+                      <span className="text-xs text-[var(--text-muted)]">{c.symbol}</span>
+                    </span>
+                  </span>
                 </td>
                 <td className="px-4 py-3">
                   <span className="font-mono font-bold" style={{ color: c.color }}>
@@ -176,11 +183,17 @@ export default function QsafeLeaderboard() {
                 <td className="px-4 py-3 text-[var(--text-muted)]">{c.signature}</td>
                 <td className="px-4 py-3 text-[var(--text-muted)]">{c.proofSystem}</td>
                 <td className="px-4 py-3 text-[var(--text-muted)]">{c.quantumRisk}</td>
+                <td className="px-4 py-3 font-mono">
+                  <span className={c.delta >= 0 ? "text-emerald-300" : "text-red-300"}>
+                    {c.delta >= 0 ? "+" : ""}
+                    {c.delta.toFixed(1)}
+                  </span>
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">
+                <td colSpan={8} className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">
                   No chains match.
                 </td>
               </tr>
@@ -275,6 +288,31 @@ export default function QsafeLeaderboard() {
         </div>
       )}
     </div>
+  );
+}
+
+function ChainLogo({ chain }: { chain: QsafeChain }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-xs font-bold"
+        style={{ backgroundColor: `${chain.color}22`, color: chain.color }}
+      >
+        {chain.symbol.slice(0, 1).toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    <Image
+      src={chain.logo}
+      alt={`${chain.name} logo`}
+      width={28}
+      height={28}
+      unoptimized
+      className="h-7 w-7 shrink-0 rounded-full border border-[var(--border)] bg-[var(--bg)] object-contain"
+      onError={() => setFailed(true)}
+    />
   );
 }
 
