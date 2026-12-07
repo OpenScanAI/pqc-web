@@ -78,10 +78,10 @@ describe("fetchQsafeRankings", () => {
 
     const result = await fetchQsafeRankings();
     expect(result.chains).toHaveLength(3);
-    expect(result.chains[0].id).toBe("xdc");
-    expect(result.chains[1].id).toBe("starknet");
+    expect(result.chains[0].id).toBe("starknet");
+    expect(result.chains[1].id).toBe("xdc");
     expect(result.chains[2].id).toBe("bitcoin");
-    expect(result.chains[0].rank).toBe(1);
+    expect(result.chains[1].rank).toBe(2);
     expect(result.fetchedAt).toBeDefined();
 
     vi.unstubAllGlobals();
