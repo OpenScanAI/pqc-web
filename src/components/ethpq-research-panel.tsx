@@ -334,10 +334,20 @@ function ProofsTab({ results }: { results: EthpqResult[] }) {
 }
 
 function ActivityTab({ activity }: { activity: EthpqActivityRow[] }) {
+  const sampled = useMemo(() => {
+    const byTrack = new Map<string, EthpqActivityRow[]>();
+    activity.forEach((row) => {
+      const list = byTrack.get(row.trackSlug) ?? [];
+      list.push(row);
+      byTrack.set(row.trackSlug, list);
+    });
+    const perTrack = Math.max(1, Math.ceil(30 / Math.max(1, byTrack.size)));
+    return [...byTrack.values()].flatMap((rows) => rows.slice(0, perTrack));
+  }, [activity]);
   if (activity.length === 0) return <Empty>No activity data available.</Empty>;
   return (
     <div className="space-y-3">
-      {activity.slice(0, 30).map((row) => (
+      {sampled.map((row) => (
         <div
           key={row.id}
           className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"

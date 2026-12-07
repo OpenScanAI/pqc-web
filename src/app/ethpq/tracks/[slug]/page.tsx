@@ -1,7 +1,6 @@
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
-import EthpqProofCard from "@/components/ethpq-proof-card";
-import { getContributionGithubUrl, getEthpqData } from "@/lib/ethpq";
+import { getContributionGithubUrl, getTrackDetail } from "@/lib/ethpq";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -12,6 +11,7 @@ interface TrackPageProps {
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
+  const { getEthpqData } = await import("@/lib/ethpq");
   const data = await getEthpqData();
   if (!data.ok) return [];
   return data.tracks.map((t) => ({ slug: t.slug }));
@@ -25,27 +25,10 @@ export async function generateMetadata({ params }: TrackPageProps) {
 
 export default async function TrackPage({ params }: TrackPageProps) {
   const { slug } = await params;
-  const data = await getEthpqData();
-  if (!data.ok) {
-    return (
-      <div className="min-h-[100dvh]">
-        <Nav />
-        <main className="mx-auto max-w-[1100px] px-6 py-16">
-          <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-            Could not load track data: {data.error}
-          </div>
-        </main>
-        <Footer />
-      </div>
-    );
-  }
+  const detail = await getTrackDetail(slug);
+  if (!detail) return notFound();
 
-  const track = data.tracks.find((t) => t.slug === slug);
-  if (!track) return notFound();
-
-  const trackResults = data.allResults.filter((r) => r.trackSlug === slug);
-  const trackContributors = data.contributors.filter((c) => c.tracks.includes(track.label));
-  const trackActivity = data.activity.filter((a) => a.trackSlug === slug);
+  const { track, proofs, contributors, activity } = detail;
 
   return (
     <div className="min-h-[100dvh]">
@@ -69,16 +52,18 @@ export default async function TrackPage({ params }: TrackPageProps) {
           <section>
             <h2 className="mb-4 text-lg font-semibold">Top contributors</h2>
             <div className="space-y-3">
-              {trackContributors.length === 0 && <p className="text-sm text-[var(--text-muted)]">No contributors yet.</p>}
-              {trackContributors.slice(0, 10).map((c) => (
+              {contributors.length === 0 && <p className="text-sm text-[var(--text-muted)]">No contributors yet.</p>}
+              {contributors.map((c, i) => (
                 <div
                   key={c.id}
                   className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
                 >
                   <span className="font-medium">
-                    #{c.rank} {c.login}
+                    #{i + 1} {c.login}
                   </span>
-                  <span className="text-xs text-[var(--text-muted)]">{c.count} credited</span>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    {c.creditedProofs} credited / {c.submissions} submissions
+                  </span>
                 </div>
               ))}
             </div>
@@ -87,18 +72,56 @@ export default async function TrackPage({ params }: TrackPageProps) {
           <section>
             <h2 className="mb-4 text-lg font-semibold">Recent proofs</h2>
             <div className="space-y-3">
-              {trackResults.length === 0 && <p className="text-sm text-[var(--text-muted)]">No proofs yet.</p>}
-              {trackResults.slice(0, 8).map((r) => (
-                <EthpqProofCard key={r.id} result={r} />
-              ))}
+              {proofs.length === 0 && <p className="text-sm text-[var(--text-muted)]">No proofs yet.</p>}
+              {proofs.slice(0, 8).map((p) => {
+                const githubUrl = getContributionGithubUrl(track.slug, p.id);
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:bg-[var(--bg)]"
+                  >
+                    <div className="mb-2 flex items-center gap-2">
+                      {p.creditedProof && (
+                        <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                          credited
+                        </span>
+                      )}
+                      {p.final && (
+                        <span className="rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                          final
+                        </span>
+                      )}
+                    </div>
+                    <Link
+                      href={`/ethpq/contributions/${track.slug}/${p.id}`}
+                      className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+                    >
+                      {p.title ?? `PR #${p.prNumber}`}
+                    </Link>
+                    {githubUrl && (
+                      <a
+                        href={githubUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ml-2 text-xs text-[var(--accent)] hover:underline"
+                      >
+                        GitHub →
+                      </a>
+                    )}
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      {p.login ? `by ${p.login}` : p.id}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </section>
         </div>
 
         <section className="mt-12">
-          <h2 className="mb-4 text-lg font-semibold">Recent activity</h2>
+          <h2 className="mb-4 text-lg font-semibold">All activity</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {trackActivity.slice(0, 12).map((a) => {
+            {activity.map((a) => {
               const githubUrl = getContributionGithubUrl(a.trackSlug, a.id);
               return (
                 <div

@@ -343,7 +343,7 @@ export async function getEthpqData(): Promise<EthpqData> {
       formal: allResults.filter((r) => r.formal).length,
     };
 
-    return { ok: true, stats, contributors, recentResults, allResults, activity: activityRows.slice(0, 50), tracks };
+    return { ok: true, stats, contributors, recentResults, allResults, activity: activityRows, tracks };
   } catch (err) {
     return {
       ok: false,
@@ -356,4 +356,109 @@ export async function getEthpqData(): Promise<EthpqData> {
       error: err instanceof Error ? err.message : "Failed to load ethpq data.",
     };
   }
+}
+
+export interface EthpqTrackProof {
+  id: string;
+  prNumber: number;
+  creditedProof: boolean;
+  final: boolean;
+  title?: string;
+  login?: string;
+  mergedAt?: string;
+}
+
+export interface EthpqTrackContributor {
+  id: string;
+  login: string;
+  submissions: number;
+  creditedProofs: number;
+}
+
+export interface EthpqTrackDetail {
+  track: EthpqTrack;
+  proofs: EthpqTrackProof[];
+  contributors: EthpqTrackContributor[];
+  activity: EthpqActivityRow[];
+}
+
+interface GithubPrMeta {
+  number: number;
+  title?: string;
+  user?: { login?: string };
+  merged_at?: string | null;
+  state?: string;
+}
+
+async function getRepoPrMeta(repo: string): Promise<Map<number, GithubPrMeta>> {
+  const map = new Map<number, GithubPrMeta>();
+  try {
+    const pages = await Promise.all(
+      [1, 2, 3].map((page) =>
+        fetchJson(`https://api.github.com/repos/${repo}/pulls?state=closed&per_page=100&sort=updated&direction=desc&page=${page}`)
+      )
+    );
+    for (const prs of pages) {
+      if (!Array.isArray(prs)) continue;
+      for (const pr of prs as GithubPrMeta[]) {
+        if (typeof pr.number === "number") map.set(pr.number, pr);
+      }
+    }
+  } catch {
+    // leave map with whatever was fetched; caller degrades gracefully
+  }
+  return map;
+}
+
+export async function getTrackDetail(trackSlug: string): Promise<EthpqTrackDetail | null> {
+  const data = await getEthpqData();
+  if (!data.ok) return null;
+  const track = data.tracks.find((t) => t.slug === trackSlug);
+  if (!track) return null;
+
+  const rows = data.activity.filter((a) => a.trackSlug === trackSlug);
+  const repo = ETHPQ_TRACK_REPOS[trackSlug];
+  const prMeta = repo ? await getRepoPrMeta(repo) : new Map<number, GithubPrMeta>();
+
+  const parsePrNumber = (id: string): number | null => {
+    const m = id.match(/^pr-(\d+)/);
+    return m ? Number(m[1]) : null;
+  };
+
+  const proofs: EthpqTrackProof[] = rows
+    .map((row) => {
+      const prNumber = parsePrNumber(row.id) ?? 0;
+      const meta = prMeta.get(prNumber);
+      return {
+        id: row.id,
+        prNumber,
+        creditedProof: row.creditedProof,
+        final: row.final,
+        title: meta?.title,
+        login: meta?.user?.login,
+        mergedAt: meta?.merged_at ?? undefined,
+      };
+    })
+    .sort((a, b) => b.prNumber - a.prNumber);
+
+  const byAuthor = new Map<string, { submissions: number; creditedProofs: number }>();
+  rows.forEach((row) => {
+    const entry = byAuthor.get(row.author) ?? { submissions: 0, creditedProofs: 0 };
+    entry.submissions += 1;
+    if (row.creditedProof) entry.creditedProofs += 1;
+    byAuthor.set(row.author, entry);
+  });
+
+  const loginById = new Map(data.contributors.map((c) => [c.id, c.login]));
+  const contributors: EthpqTrackContributor[] = [...byAuthor.entries()]
+    .sort((a, b) => b[1].creditedProofs - a[1].creditedProofs || b[1].submissions - a[1].submissions)
+    .slice(0, 10)
+    .map(([id, counts]) => ({
+      id,
+      login: loginById.get(id) ?? `user-${id}`,
+      submissions: counts.submissions,
+      creditedProofs: counts.creditedProofs,
+    }));
+
+  return { track, proofs, contributors, activity: rows };
 }
