@@ -32,10 +32,6 @@ function githubAvatar(login: string, size = 64): string {
   return `https://github.com/${login}.png?size=${size}`;
 }
 
-function ethpqExternalUrl(trackSlug: string, id: string): string {
-  return `https://ethpq.org/app/#/contributions/${trackSlug}/${id}`;
-}
-
 export default async function ContributionPage({ params }: ContributionPageProps) {
   const { trackSlug, id } = await params;
   const detail = await getContributionDetail(trackSlug, id);
@@ -181,14 +177,6 @@ export default async function ContributionPage({ params }: ContributionPageProps
               className="block rounded-2xl border border-[var(--accent)] bg-[var(--accent)] p-4 text-center text-sm font-semibold text-[var(--accent-ink)] transition hover:opacity-90"
             >
               Open PR on GitHub
-            </a>
-            <a
-              href={ethpqExternalUrl(trackSlug, id)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-center text-sm font-semibold transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
-            >
-              Open on ethpq.org →
             </a>
             <Link
               href="/ethpq/leaderboard"
