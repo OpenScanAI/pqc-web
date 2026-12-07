@@ -5,12 +5,12 @@ export default function Footer() {
         <p className="font-mono">PQCScan<span className="text-[var(--accent)]">X</span></p>
         <p>Public HTTPS handshake only. Not a full cryptography audit.</p>
         <a
-          href="https://github.com/XDCIndia/pqc-web"
+          href="https://github.com/OpenScanAI/pqc-web"
           target="_blank"
           rel="noopener noreferrer"
           className="transition hover:text-[var(--text)]"
         >
-          XDCIndia/pqc-web
+          OpenScanAI/pqc-web
         </a>
       </div>
     </footer>

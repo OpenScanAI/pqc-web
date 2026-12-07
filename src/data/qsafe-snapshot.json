@@ -66,7 +66,7 @@
     "proofSystem": "Pure PoS + state proofs",
     "quantumRisk": "Low–Mod",
     "age": "Research",
-    "color": "#000000",
+    "color": "#2EC4C6",
     "logo": "/logos/algorand.png",
     "why": "Public work on Falcon lattice signatures and quantum-safe state proofs puts Algorand ahead of most classical L1s on migration readiness.",
     "roadmap": "Post-quantum signature research and state-proof hardening are documented priorities."
