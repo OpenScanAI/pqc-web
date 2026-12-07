@@ -66,12 +66,169 @@ export const ETHPQ_TRACK_REPOS: Record<string, string> = {
   "verified-ethereum": "MuncleUscles/verified-ethereum",
 };
 
+export interface EthpqPriorArt {
+  reference: string;
+  relationship: string;
+  title?: string;
+  authors?: string[];
+  priority_evidence?: string;
+}
+
+export interface EthpqSubmissionDetail {
+  id: string;
+  prNumber: number;
+  prTitle: string;
+  prUrl: string;
+  prMergedAt?: string;
+  authorLogin: string;
+  authorId: string;
+  trackSlug: string;
+  trackLabel: string;
+  title: string;
+  kind: string;
+  claim: string;
+  novelty: string;
+  research_direction: string;
+  priorArt: EthpqPriorArt[];
+  provenance: {
+    mode: string;
+    sources: EthpqPriorArt[];
+    discovery_basis: string;
+  };
+  evidence: {
+    kind: string;
+    artifact_path: string;
+    reproduce: string;
+  };
+  attribution: {
+    wallet: string;
+    contributions: string;
+  };
+  limitations: string;
+  submittedAt?: string;
+  formal: boolean;
+}
+
 export function getContributionGithubUrl(trackSlug: string, id: string): string | null {
   const repo = ETHPQ_TRACK_REPOS[trackSlug];
   if (!repo) return null;
   const match = id.match(/^pr-(\d+)/);
   if (!match) return null;
   return `https://github.com/${repo}/pull/${match[1]}`;
+}
+
+async function fetchJson(url: string): Promise<unknown | null> {
+  try {
+    const res = await fetch(url, { next: { revalidate: 3600 } });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function parsePrNumber(id: string): number | null {
+  const match = id.match(/^pr-(\d+)/);
+  if (!match) return null;
+  return Number(match[1]);
+}
+
+export async function getContributionDetail(trackSlug: string, id: string): Promise<EthpqSubmissionDetail | null> {
+  const repo = ETHPQ_TRACK_REPOS[trackSlug];
+  if (!repo) return null;
+
+  const prNumber = parsePrNumber(id);
+  if (!prNumber) return null;
+
+  const prUrl = `https://api.github.com/repos/${repo}/pulls/${prNumber}`;
+  const pr = (await fetchJson(prUrl)) as {
+    number?: number;
+    title?: string;
+    user?: { login?: string; id?: number };
+    merged_at?: string;
+    head?: { sha?: string };
+  } | null;
+  if (!pr?.number) return null;
+
+  const filesUrl = `https://api.github.com/repos/${repo}/pulls/${prNumber}/files`;
+  const files = (await fetchJson(filesUrl)) as Array<{
+    filename?: string;
+    raw_url?: string;
+  }> | null;
+  if (!Array.isArray(files)) return null;
+
+  const submissionFile = files.find((f) => f.filename?.startsWith("research/submissions/") && f.filename.endsWith(".json"));
+  if (!submissionFile?.filename) return null;
+
+  const sha = pr.head?.sha;
+  if (!sha) return null;
+
+  const rawUrl = `https://raw.githubusercontent.com/${repo}/${sha}/${submissionFile.filename}`;
+  const raw = (await fetchJson(rawUrl)) as {
+    schema_version?: number;
+    problem?: string;
+    kind?: string;
+    title?: string;
+    claim?: string;
+    novelty?: string;
+    research_direction?: string;
+    prior_art?: EthpqPriorArt[];
+    provenance?: {
+      mode?: string;
+      sources?: EthpqPriorArt[];
+      discovery_basis?: string;
+    };
+    evidence?: {
+      kind?: string;
+      artifact_path?: string;
+      reproduce?: string;
+    };
+    attribution?: {
+      wallet?: string;
+      contributions?: string;
+    };
+    limitations?: string;
+  } | null;
+  if (!raw) return null;
+
+  const title = String(raw.title ?? pr.title ?? id);
+  const kind = String(raw.kind ?? "lemma");
+  const formal = String(raw.evidence?.kind ?? "").toLowerCase() === "formal";
+
+  return {
+    id,
+    prNumber,
+    prTitle: String(pr.title ?? title),
+    prUrl: `https://github.com/${repo}/pull/${prNumber}`,
+    prMergedAt: pr.merged_at,
+    authorLogin: String(pr.user?.login ?? "unknown"),
+    authorId: String(pr.user?.id ?? "unknown"),
+    trackSlug,
+    trackLabel: formatTrack(trackSlug),
+    title,
+    kind,
+    claim: String(raw.claim ?? ""),
+    novelty: String(raw.novelty ?? ""),
+    research_direction: String(raw.research_direction ?? ""),
+    priorArt: Array.isArray(raw.prior_art) ? raw.prior_art : [],
+    provenance: {
+      mode: String(raw.provenance?.mode ?? ""),
+      sources: Array.isArray(raw.provenance?.sources) ? raw.provenance.sources : [],
+      discovery_basis: String(raw.provenance?.discovery_basis ?? ""),
+    },
+    evidence: {
+      kind: String(raw.evidence?.kind ?? ""),
+      artifact_path: String(raw.evidence?.artifact_path ?? ""),
+      reproduce: String(raw.evidence?.reproduce ?? ""),
+    },
+    attribution: {
+      wallet: String(raw.attribution?.wallet ?? ""),
+      contributions: String(raw.attribution?.contributions ?? ""),
+    },
+    limitations: String(raw.limitations ?? ""),
+    submittedAt: pr.merged_at,
+    formal,
+  };
 }
 
 function formatTrack(track: string): string {
