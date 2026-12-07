@@ -79,22 +79,6 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
       {tab === "contributors" && <ContributorsTab contributors={contributors} />}
       {tab === "proofs" && <ProofsTab results={allResults} />}
       {tab === "activity" && <ActivityTab activity={activity} />}
-
-      <p className="text-xs text-[var(--text-muted)]">
-        Mirrored from{" "}
-        <a href="https://ethpq.org/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
-          ethpq.org
-        </a>{" "}
-        and{" "}
-        <a href="https://pnp.fun/ethereum-pq/" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
-          pnp.fun/ethereum-pq
-        </a>
-        . See the full{" "}
-        <Link href="/ethpq" className="text-[var(--accent)] hover:underline">
-          research hub
-        </Link>{" "}
-        for dedicated pages.
-      </p>
     </div>
   );
 }
