@@ -140,7 +140,7 @@ export default function QsafeLeaderboard() {
 
       {/* Table */}
       <div className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="w-full min-w-[900px] text-left text-sm">
           <thead className="border-b border-[var(--border)] bg-[var(--bg)] text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">
             <tr>
               <SortHeader label="#" sortKey="rank" current={sortKey} dir={sortDir} onClick={toggleSort} />
