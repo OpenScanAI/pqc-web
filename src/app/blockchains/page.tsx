@@ -15,7 +15,7 @@ export default async function BlockchainsPage() {
   return (
     <div className="min-h-[100dvh]">
       <Nav />
-      <main className="mx-auto max-w-[1100px] px-6 py-16">
+      <main className="mx-auto max-w-[1400px] px-6 py-16">
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="mb-4 text-xs font-semibold uppercase tracking-[0.28em] text-[var(--text-muted)]">
