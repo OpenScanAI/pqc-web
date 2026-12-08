@@ -4,7 +4,7 @@ import EthpqProofCard from "@/components/ethpq-proof-card";
 import { getEthpqData } from "@/lib/ethpq";
 import Link from "next/link";
 
-export const metadata = { title: "Ethereum Post-Quantum Research - PQCScanX" };
+export const metadata = { title: "XDC Post-Quantum Research - PQCScanX" };
 export const revalidate = 3600;
 
 export default async function EthpqPage() {
@@ -35,11 +35,11 @@ export default async function EthpqPage() {
             Research layer
           </p>
           <h1 className="mb-4 text-4xl font-semibold tracking-[-0.025em] md:text-5xl">
-            Ethereum post-quantum research
+            XDC post-quantum research
           </h1>
         </div>
         <p className="mb-12 max-w-[60ch] text-[var(--text-muted)]">
-          Open research on Ethereum&apos;s migration to post-quantum cryptography. Proofs are checked in Lean,
+          Open research on XDC&apos;s migration to post-quantum cryptography. Proofs are checked in Lean,
           judged by a GenLayer validator jury, and credited onchain.
         </p>
 

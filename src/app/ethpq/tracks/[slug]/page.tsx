@@ -20,7 +20,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: TrackPageProps) {
   const { slug } = await params;
   const label = slug.replace(/-/g, " ");
-  return { title: `${label} - Ethereum PQ Research - PQCScanX` };
+  return { title: `${label} - XDC PQ Research - PQCScanX` };
 }
 
 export default async function TrackPage({ params }: TrackPageProps) {

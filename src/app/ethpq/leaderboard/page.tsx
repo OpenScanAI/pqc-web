@@ -4,7 +4,7 @@ import EthpqProofCard from "@/components/ethpq-proof-card";
 import { getEthpqData } from "@/lib/ethpq";
 import Image from "next/image";
 
-export const metadata = { title: "Leaderboard - Ethereum PQ Research - PQCScanX" };
+export const metadata = { title: "Leaderboard - XDC PQ Research - PQCScanX" };
 export const revalidate = 3600;
 
 function githubAvatar(login: string, size = 64): string {
@@ -35,7 +35,7 @@ export default async function LeaderboardPage() {
       <main className="mx-auto max-w-[1100px] px-6 py-16">
         <h1 className="mb-4 text-4xl font-semibold tracking-[-0.025em]">Researcher leaderboard</h1>
         <p className="mb-12 max-w-[60ch] text-[var(--text-muted)]">
-          Rankings by credited proofs across all Ethereum post-quantum research tracks.
+          Rankings by credited proofs across all XDC post-quantum research tracks.
         </p>
 
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]">

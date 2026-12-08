@@ -39,7 +39,7 @@ export default async function BlockchainsPage() {
                 Research layer
               </p>
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">
-                Ethereum post-quantum research
+                XDC post-quantum research
               </h2>
             </div>
             <Link

@@ -19,7 +19,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: ContributionPageProps) {
   const { id } = await params;
-  return { title: `${id} - Ethereum PQ Research - PQCScanX` };
+  return { title: `${id} - XDC PQ Research - PQCScanX` };
 }
 
 function formatDate(iso?: string): string {

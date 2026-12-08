@@ -3,7 +3,7 @@ import Footer from "@/components/footer";
 import { getEthpqData } from "@/lib/ethpq";
 import Link from "next/link";
 
-export const metadata = { title: "Tracks - Ethereum PQ Research - PQCScanX" };
+export const metadata = { title: "Tracks - XDC PQ Research - PQCScanX" };
 export const revalidate = 3600;
 
 export default async function TracksPage() {

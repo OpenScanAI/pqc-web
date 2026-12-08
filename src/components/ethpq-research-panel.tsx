@@ -100,9 +100,9 @@ function OverviewTab({ stats, tracks }: { stats: EthpqData["stats"]; tracks: Eth
       </div>
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-        <h3 className="mb-2 text-lg font-semibold">Ethereum post-quantum research</h3>
+        <h3 className="mb-2 text-lg font-semibold">XDC post-quantum research</h3>
         <p className="text-sm text-[var(--text-muted)]">
-          ethpq.org coordinates open research on Ethereum&apos;s migration to post-quantum cryptography. Proofs are
+          ethpq.org coordinates open research on XDC&apos;s migration to post-quantum cryptography. Proofs are
           checked in Lean, judged by a GenLayer validator jury, and credited onchain. The scorecard below links this
           research progress to the chains that depend on it.
         </p>
