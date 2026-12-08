@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { getContributionGithubUrl } from "@/lib/ethpq";
-import type { EthpqData, EthpqContributor, EthpqResult, EthpqTrack, EthpqActivityRow } from "@/lib/ethpq";
+import type { EthpqData, EthpqContributor, EthpqTrack, EthpqActivityRow, EthpqProofRecord } from "@/lib/ethpq";
 
 interface EthpqResearchPanelProps {
   data: EthpqData;
@@ -53,7 +53,7 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
     );
   }
 
-  const { stats, contributors, allResults, activity, tracks } = data;
+  const { stats, contributors, activity, tracks, proofs } = data;
 
   return (
     <div className="space-y-6">
@@ -77,7 +77,7 @@ export default function EthpqResearchPanel({ data }: EthpqResearchPanelProps) {
       {tab === "overview" && <OverviewTab stats={stats} tracks={tracks} />}
       {tab === "tracks" && <TracksTab tracks={tracks} />}
       {tab === "contributors" && <ContributorsTab contributors={contributors} />}
-      {tab === "proofs" && <ProofsTab results={allResults} />}
+      {tab === "proofs" && <ProofsTab proofs={proofs} tracks={tracks} />}
       {tab === "activity" && <ActivityTab activity={activity} />}
     </div>
   );
@@ -235,102 +235,192 @@ function ContributorsTab({ contributors }: { contributors: EthpqContributor[] })
   );
 }
 
-function ProofsTab({ results }: { results: EthpqResult[] }) {
-  const [trackFilter, setTrackFilter] = useState<string>("all");
-  const [query, setQuery] = useState("");
-  const tracks = useMemo(() => Array.from(new Set(results.map((r) => r.track))).sort(), [results]);
-  const filtered = useMemo(() => {
-    return results.filter((r) => {
-      const matchesTrack = trackFilter === "all" || r.track === trackFilter;
-      const q = query.toLowerCase();
-      const matchesQuery =
-        q === "" || r.title.toLowerCase().includes(q) || r.login.toLowerCase().includes(q) || r.track.toLowerCase().includes(q);
-      return matchesTrack && matchesQuery;
-    });
-  }, [results, trackFilter, query]);
+type ProofStatus = "credited" | "final" | "pending";
 
-  if (results.length === 0) return <Empty>No proof data available.</Empty>;
+function proofStatus(p: EthpqProofRecord): ProofStatus {
+  if (p.creditedProof) return "credited";
+  if (p.final) return "final";
+  return "pending";
+}
+
+const PROOF_STATUS_FILTERS: { value: ProofStatus | "all"; label: string }[] = [
+  { value: "all", label: "All statuses" },
+  { value: "credited", label: "Credited onchain" },
+  { value: "final", label: "Final · not credited" },
+  { value: "pending", label: "Pending review" },
+];
+
+const PROOF_RENDER_LIMIT = 100;
+
+function ProofStatusBadge({ status }: { status: ProofStatus }) {
+  if (status === "credited") {
+    return (
+      <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-300">
+        credited onchain
+      </span>
+    );
+  }
+  if (status === "final") {
+    return (
+      <span className="rounded-full bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)]">
+        final · not credited
+      </span>
+    );
+  }
+  return (
+    <span className="rounded-full bg-amber-400/10 px-2.5 py-1 text-xs font-semibold text-amber-300">
+      pending review
+    </span>
+  );
+}
+
+function ProofsTab({ proofs, tracks }: { proofs: EthpqProofRecord[]; tracks: EthpqTrack[] }) {
+  const [trackFilter, setTrackFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<ProofStatus | "all">("all");
+  const [query, setQuery] = useState("");
+
+  const trackSlugs = useMemo(() => Array.from(new Set(proofs.map((p) => p.trackSlug))).sort(), [proofs]);
+  const filtered = useMemo(() => {
+    return proofs.filter((p) => {
+      if (trackFilter !== "all" && p.trackSlug !== trackFilter) return false;
+      if (statusFilter !== "all" && proofStatus(p) !== statusFilter) return false;
+      const q = query.toLowerCase();
+      if (q === "") return true;
+      return (
+        p.id.toLowerCase().includes(q) ||
+        (p.title ?? "").toLowerCase().includes(q) ||
+        (p.login ?? "").toLowerCase().includes(q) ||
+        p.track.toLowerCase().includes(q)
+      );
+    });
+  }, [proofs, trackFilter, statusFilter, query]);
+  const visible = filtered.slice(0, PROOF_RENDER_LIMIT);
+
+  if (proofs.length === 0) return <Empty>No proof data available.</Empty>;
+
+  const selectedTrack = trackFilter === "all" ? undefined : tracks.find((t) => t.slug === trackFilter);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-xs text-[var(--text-muted)]">
+        Research submissions judged by the GenLayer validator jury. &quot;Credited onchain&quot; means the submission
+        was credited as a proof on the track&apos;s public ledger; it is not a claim of independent cryptographic
+        re-verification by this site.
+      </p>
+
+      <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           <FilterPill active={trackFilter === "all"} onClick={() => setTrackFilter("all")}>
             All tracks
           </FilterPill>
-          {tracks.map((t) => (
-            <FilterPill key={t} active={trackFilter === t} onClick={() => setTrackFilter(t)}>
-              {t}
+          {trackSlugs.map((slug) => (
+            <FilterPill key={slug} active={trackFilter === slug} onClick={() => setTrackFilter(slug)}>
+              {formatTrackLabel(slug, tracks)}
             </FilterPill>
           ))}
         </div>
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search proofs…"
-          className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
-        />
-      </div>
-
-      <p className="text-xs text-[var(--text-muted)]">Showing {filtered.length} of {results.length} results</p>
-
-      <div className="space-y-3">
-        {filtered.map((r) => (
-          <div
-            key={r.id}
-            className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:bg-[var(--bg)]"
-          >
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)]">
-                {r.track}
-              </span>
-              {r.formal && (
-                <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-semibold text-emerald-300">
-                  formal
-                </span>
-              )}
-              <span className="ml-auto text-xs text-[var(--text-muted)]">{formatDate(r.submittedAt)}</span>
-            </div>
-            <Link
-              href={contributionUrl(r.trackSlug, r.id)}
-              className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
-            >
-              {r.title}
-            </Link>
-            {getContributionGithubUrl(r.trackSlug, r.id) && (
-              <a
-                href={getContributionGithubUrl(r.trackSlug, r.id)!}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ml-2 text-xs text-[var(--accent)] hover:underline"
-              >
-                GitHub →
-              </a>
-            )}
-            <div className="mt-2 flex items-center gap-2">
-              <Image
-                src={githubAvatar(r.login, 24)}
-                alt={r.login}
-                width={20}
-                height={20}
-                unoptimized
-                className="h-5 w-5 rounded-full"
-              />
-              <a
-                href={`https://github.com/${r.login}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-[var(--accent)] hover:underline"
-              >
-                {r.login}
-              </a>
-            </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap gap-2">
+            {PROOF_STATUS_FILTERS.map((s) => (
+              <FilterPill key={s.value} active={statusFilter === s.value} onClick={() => setStatusFilter(s.value)}>
+                {s.label}
+              </FilterPill>
+            ))}
           </div>
-        ))}
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search proofs…"
+            className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2 text-sm text-[var(--text)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent)]"
+          />
+        </div>
       </div>
+
+      {selectedTrack?.ledger && (
+        <p className="truncate text-xs text-[var(--text-muted)]">
+          Onchain ledger: <span className="font-mono">{selectedTrack.ledger}</span>
+          {selectedTrack.policy && (
+            <>
+              {" "}· policy <span className="font-mono">{selectedTrack.policy}</span>
+            </>
+          )}
+        </p>
+      )}
+
+      <p className="text-xs text-[var(--text-muted)]">
+        Showing {visible.length} of {filtered.length} proofs ({proofs.length} total)
+      </p>
+
+      {visible.length === 0 ? (
+        <Empty>No proofs match the current filters.</Empty>
+      ) : (
+        <div className="space-y-3">
+          {visible.map((p) => (
+            <div
+              key={p.id}
+              className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 transition hover:bg-[var(--bg)]"
+            >
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--text-muted)]">
+                  {p.track}
+                </span>
+                <ProofStatusBadge status={proofStatus(p)} />
+                {p.prNumber > 0 && (
+                  <span className="rounded-full bg-[var(--bg)] px-2.5 py-1 font-mono text-xs text-[var(--text-muted)]">
+                    PR #{p.prNumber}
+                  </span>
+                )}
+                {p.mergedAt && (
+                  <span className="ml-auto text-xs text-[var(--text-muted)]">{formatDate(p.mergedAt)}</span>
+                )}
+              </div>
+              <Link
+                href={contributionUrl(p.trackSlug, p.id)}
+                className="text-sm font-medium text-[var(--text)] hover:text-[var(--accent)] hover:underline"
+              >
+                {p.title ?? p.id}
+              </Link>
+              {getContributionGithubUrl(p.trackSlug, p.id) && (
+                <a
+                  href={getContributionGithubUrl(p.trackSlug, p.id)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-2 text-xs text-[var(--accent)] hover:underline"
+                >
+                  GitHub →
+                </a>
+              )}
+              {p.login && (
+                <div className="mt-2 flex items-center gap-2">
+                  <Image
+                    src={githubAvatar(p.login, 24)}
+                    alt={p.login}
+                    width={20}
+                    height={20}
+                    unoptimized
+                    className="h-5 w-5 rounded-full"
+                  />
+                  <a
+                    href={`https://github.com/${p.login}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-[var(--accent)] hover:underline"
+                  >
+                    {p.login}
+                  </a>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
+}
+
+function formatTrackLabel(slug: string, tracks: EthpqTrack[]): string {
+  return tracks.find((t) => t.slug === slug)?.label ?? slug.replace(/-/g, " ");
 }
 
 function ActivityTab({ activity }: { activity: EthpqActivityRow[] }) {

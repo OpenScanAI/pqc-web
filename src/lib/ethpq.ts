@@ -45,6 +45,19 @@ export interface EthpqStats {
   formal: number;
 }
 
+export interface EthpqProofRecord {
+  id: string;
+  prNumber: number;
+  trackSlug: string;
+  track: string;
+  title?: string;
+  login?: string;
+  mergedAt?: string;
+  creditedProof: boolean;
+  final: boolean;
+  season0: boolean;
+}
+
 export interface EthpqData {
   ok: boolean;
   stats: EthpqStats;
@@ -53,6 +66,7 @@ export interface EthpqData {
   allResults: EthpqResult[];
   activity: EthpqActivityRow[];
   tracks: EthpqTrack[];
+  proofs: EthpqProofRecord[];
   error?: string;
 }
 
@@ -241,6 +255,19 @@ export function formatTrack(track: string): string {
   return track.replace(/-/g, " ");
 }
 
+// GitHub PR-list responses exceed the 2MB fetch-cache limit, so cache the
+// pruned metadata in the server process instead (single long-running server).
+const PR_META_TTL_MS = 3600_000;
+const prMetaCache = new Map<string, { at: number; data: Map<number, GithubPrMeta> }>();
+
+async function getRepoPrMetaCached(repo: string): Promise<Map<number, GithubPrMeta>> {
+  const hit = prMetaCache.get(repo);
+  if (hit && Date.now() - hit.at < PR_META_TTL_MS) return hit.data;
+  const data = await getRepoPrMeta(repo);
+  prMetaCache.set(repo, { at: Date.now(), data });
+  return data;
+}
+
 export async function getEthpqData(): Promise<EthpqData> {
   try {
     const [activityRes, progressRes] = await Promise.all([
@@ -328,7 +355,48 @@ export async function getEthpqData(): Promise<EthpqData> {
         submittedAt: String(r.submittedAt),
       }));
 
-    const recentResults = allResults.slice(0, 6);
+    const prMetaByTrack = new Map<string, Map<number, GithubPrMeta>>();
+    await Promise.all(
+      Object.entries(ETHPQ_TRACK_REPOS).map(async ([slug, repo]) => {
+        prMetaByTrack.set(slug, await getRepoPrMetaCached(repo));
+      })
+    );
+
+    const proofs: EthpqProofRecord[] = activityRows
+      .map((row) => {
+        const prNumber = parsePrNumber(row.id) ?? 0;
+        const meta = prMetaByTrack.get(row.trackSlug)?.get(prNumber);
+        return {
+          id: row.id,
+          prNumber,
+          trackSlug: row.trackSlug,
+          track: row.track,
+          title: meta?.title,
+          login: meta?.user?.login,
+          mergedAt: meta?.merged_at ?? undefined,
+          creditedProof: row.creditedProof,
+          final: row.final,
+          season0: row.season0,
+        };
+      })
+      .sort((a, b) => {
+        const ta = a.mergedAt ? new Date(a.mergedAt).getTime() : 0;
+        const tb = b.mergedAt ? new Date(b.mergedAt).getTime() : 0;
+        return tb - ta || b.prNumber - a.prNumber;
+      });
+
+    const recentResults =
+      allResults.length > 0
+        ? allResults.slice(0, 6)
+        : proofs.slice(0, 6).map((p) => ({
+            id: p.id,
+            title: p.title ?? p.id,
+            track: p.track,
+            trackSlug: p.trackSlug,
+            login: p.login ?? "unknown",
+            formal: false,
+            submittedAt: p.mergedAt ?? "",
+          }));
 
     const season0 =
       progress && typeof progress === "object" && "season0" in progress
@@ -352,7 +420,7 @@ export async function getEthpqData(): Promise<EthpqData> {
       formal: allResults.filter((r) => r.formal).length,
     };
 
-    return { ok: true, stats, contributors, recentResults, allResults, activity: activityRows, tracks };
+    return { ok: true, stats, contributors, recentResults, allResults, activity: activityRows, tracks, proofs };
   } catch (err) {
     return {
       ok: false,
@@ -362,6 +430,7 @@ export async function getEthpqData(): Promise<EthpqData> {
       allResults: [],
       activity: [],
       tracks: [],
+      proofs: [],
       error: err instanceof Error ? err.message : "Failed to load ethpq data.",
     };
   }
@@ -427,7 +496,7 @@ export async function getTrackDetail(trackSlug: string): Promise<EthpqTrackDetai
 
   const rows = data.activity.filter((a) => a.trackSlug === trackSlug);
   const repo = ETHPQ_TRACK_REPOS[trackSlug];
-  const prMeta = repo ? await getRepoPrMeta(repo) : new Map<number, GithubPrMeta>();
+  const prMeta = repo ? await getRepoPrMetaCached(repo) : new Map<number, GithubPrMeta>();
 
   const parsePrNumber = (id: string): number | null => {
     const m = id.match(/^pr-(\d+)/);
