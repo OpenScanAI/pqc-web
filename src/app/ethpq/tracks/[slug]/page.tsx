@@ -1,6 +1,6 @@
 import Nav from "@/components/nav";
 import Footer from "@/components/footer";
-import { getContributionGithubUrl, getTrackDetail } from "@/lib/ethpq";
+import { formatTrack, getContributionGithubUrl, getTrackDetail } from "@/lib/ethpq";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -19,7 +19,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: TrackPageProps) {
   const { slug } = await params;
-  const label = slug.replace(/-/g, " ");
+  const label = formatTrack(slug);
   return { title: `${label} - XDC PQ Research - PQCScanX` };
 }
 
