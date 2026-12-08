@@ -28,7 +28,7 @@ export default async function TracksPage() {
       <main className="mx-auto max-w-[1100px] px-6 py-16">
         <h1 className="mb-4 text-4xl font-semibold tracking-[-0.025em]">Research tracks</h1>
         <p className="mb-12 max-w-[60ch] text-[var(--text-muted)]">
-          The ethpq.org program is organized into four tracks. Click a track to see its submissions, contributors, and proofs.
+          The XDC research program is organized into four tracks. Click a track to see its submissions, contributors, and proofs.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           {data.tracks.map((t) => (
