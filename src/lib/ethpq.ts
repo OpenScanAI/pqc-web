@@ -232,7 +232,7 @@ export async function getContributionDetail(trackSlug: string, id: string): Prom
   };
 }
 
-function formatTrack(track: string): string {
+export function formatTrack(track: string): string {
   const display: Record<string, string> = {
     "verified-ethereum": "verified xdc",
     "pq-evm-blueprints": "pq xdc blueprints",
@@ -333,7 +333,10 @@ export async function getEthpqData(): Promise<EthpqData> {
     const season0 =
       progress && typeof progress === "object" && "season0" in progress
         ? (progress.season0 as { submissions?: number; proofs?: number })
-        : { submissions: 0, proofs: 0 };
+        : undefined;
+
+    const trackProofs = tracks.reduce((n, t) => n + t.creditedProofs, 0);
+    const trackSubmissions = tracks.reduce((n, t) => n + t.submissions, 0);
 
     const complete =
       progress && typeof progress === "object" && "complete" in progress ? Number((progress as { complete?: number }).complete) : 0;
@@ -342,8 +345,8 @@ export async function getEthpqData(): Promise<EthpqData> {
 
     const stats: EthpqStats = {
       contributors: authorIds.size || contributors.length,
-      proofs: season0.proofs ?? 0,
-      submissions: season0.submissions ?? 0,
+      proofs: season0?.proofs ?? trackProofs,
+      submissions: season0?.submissions ?? trackSubmissions,
       complete,
       pending,
       formal: allResults.filter((r) => r.formal).length,
