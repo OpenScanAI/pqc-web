@@ -3,6 +3,7 @@ import ThemeToggle from "@/components/theme-toggle";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Scanner" },
+  { href: "/rpc-scanner", label: "RPC Scanner" },
   { href: "/blockchains", label: "PQ Chain Scorecard" },
   { href: "/intelligence", label: "PQC Intelligence" },
   { href: "/algorithms", label: "Algorithms" },

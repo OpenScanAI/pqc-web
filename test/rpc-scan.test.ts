@@ -1,0 +1,178 @@
+import { describe, it, expect } from "vitest";
+import { evmChainLabel, EVM_CHAINS } from "@/lib/rpc-detect";
+import { analyzeHeaders } from "@/lib/rpc-headers";
+import { evaluateStandards } from "@/lib/pqc-standards";
+import { assessRpc } from "@/lib/rpc-assess";
+import { validateRpcUrl } from "@/lib/rpc-scan";
+import type { ScanResult } from "@/lib/scan";
+import type { CertAnalysis } from "@/lib/cert";
+import type { RpcIdentity } from "@/lib/rpc-detect";
+
+function tlsResult(overrides: Partial<ScanResult> = {}): ScanResult {
+  return {
+    target: "rpc.example:443",
+    versions: {
+      "TLS 1.0": { status: "rejected" },
+      "TLS 1.1": { status: "rejected" },
+      "TLS 1.2": { status: "accepted" },
+      "TLS 1.3": { status: "accepted" },
+    },
+    handshake: { ok: true, protocol: "TLSv1.3", cipher: "TLS_AES_256_GCM_SHA384", group: "X25519" },
+    classicalOnly: { ok: true },
+    hybridOnly: { ok: false },
+    certSig: "ecdsa-with-SHA256",
+    issuer: "Test CA",
+    validTo: "Jan 1 00:00:00 2027 GMT",
+    edge: "Cloudflare",
+    source: "tls-probe",
+    ...overrides,
+  };
+}
+
+function cert(overrides: Partial<CertAnalysis> = {}): CertAnalysis {
+  return {
+    signatureAlgorithm: "ecdsa-with-SHA256",
+    pqSignature: false,
+    publicKeyAlgorithm: "ec",
+    publicKeyDetail: "P-256",
+    issuer: "Test CA",
+    subject: "CN=rpc.example",
+    validFrom: "Jan 1 00:00:00 2026 GMT",
+    validTo: "Jan 1 00:00:00 2027 GMT",
+    daysToExpiry: 300,
+    selfSigned: false,
+    chainLength: 3,
+    ...overrides,
+  };
+}
+
+function rpcId(overrides: Partial<RpcIdentity> = {}): RpcIdentity {
+  return {
+    family: "evm",
+    chainId: 50,
+    network: "XDC Network",
+    clientVersion: "XDC/v2.7.0-stable/linux-amd64/go1.23.12",
+    blockHeight: 110000000,
+    latencyMs: 200,
+    evidence: [{ method: "eth_chainId", value: "0x32" }],
+    headers: new Headers(),
+    notes: [],
+    ...overrides,
+  };
+}
+
+describe("evmChainLabel", () => {
+  it("names well-known chains and falls back numerically", () => {
+    expect(evmChainLabel(50)).toBe("XDC Network");
+    expect(evmChainLabel(51)).toBe("XDC Apothem Network");
+    expect(evmChainLabel(1)).toBe("Ethereum Mainnet");
+    expect(evmChainLabel(999999)).toBe("EVM chain 999999");
+    expect(EVM_CHAINS[50]).toBe("XDC Network");
+  });
+});
+
+describe("validateRpcUrl", () => {
+  it("accepts https URLs with host, port and path", () => {
+    expect(validateRpcUrl("https://rpc.example:8545/v1")).toMatchObject({ host: "rpc.example", port: 8545, path: "/v1" });
+    expect(validateRpcUrl("erpc.xinfin.network")).toMatchObject({ host: "erpc.xinfin.network", port: 443 });
+  });
+  it("rejects plain http and malformed input", () => {
+    expect(validateRpcUrl("http://rpc.example").error).toMatch(/http/i);
+    expect(validateRpcUrl("not a url").error).toBeTruthy();
+    expect(validateRpcUrl("").error).toBeTruthy();
+  });
+});
+
+describe("analyzeHeaders", () => {
+  it("flags missing HSTS as a warning and wildcard CORS as a warning", () => {
+    const findings = analyzeHeaders(new Headers({ "access-control-allow-origin": "*" }));
+    expect(findings.find((f) => f.header === "Strict-Transport-Security")?.status).toBe("warn");
+    expect(findings.find((f) => f.header === "Access-Control-Allow-Origin")?.status).toBe("warn");
+  });
+  it("accepts strong HSTS as good", () => {
+    const findings = analyzeHeaders(new Headers({ "strict-transport-security": "max-age=63072000; includeSubDomains" }));
+    expect(findings.find((f) => f.header === "Strict-Transport-Security")?.status).toBe("good");
+  });
+  it("treats weak HSTS max-age as a warning", () => {
+    const findings = analyzeHeaders(new Headers({ "strict-transport-security": "max-age=300" }));
+    expect(findings.find((f) => f.header === "Strict-Transport-Security")?.status).toBe("warn");
+  });
+  it("reports absent CSP as informational for JSON APIs, not a failure", () => {
+    const findings = analyzeHeaders(new Headers());
+    expect(findings.find((f) => f.header === "Content-Security-Policy")?.status).toBe("info");
+  });
+});
+
+describe("evaluateStandards", () => {
+  it("detects FIPS 203 when the default group is hybrid", () => {
+    const findings = evaluateStandards(tlsResult({ handshake: { ok: true, group: "X25519MLKEM768" } }), cert());
+    expect(findings.find((f) => f.standard === "FIPS 203")?.status).toBe("detected");
+  });
+  it("detects FIPS 203 when only the forced hybrid probe succeeded", () => {
+    const findings = evaluateStandards(tlsResult({ hybridOnly: { ok: true } }), cert());
+    expect(findings.find((f) => f.standard === "FIPS 203")?.status).toBe("detected");
+  });
+  it("reports FIPS 203 not-detected when the server refused the hybrid group", () => {
+    const findings = evaluateStandards(tlsResult(), cert());
+    expect(findings.find((f) => f.standard === "FIPS 203")?.status).toBe("not-detected");
+  });
+  it("reports FIPS 204/205 not-detected for classical certificates without blaming", () => {
+    const findings = evaluateStandards(tlsResult(), cert());
+    for (const std of ["FIPS 204", "FIPS 205"]) {
+      const f = findings.find((x) => x.standard === std);
+      expect(f?.status).toBe("not-detected");
+      expect(f?.evidence).toMatch(/Public CAs do not issue/);
+    }
+  });
+  it("detects FIPS 204 when a certificate really carries ML-DSA", () => {
+    const findings = evaluateStandards(
+      tlsResult(),
+      cert({ signatureAlgorithm: "ML-DSA-65 (FIPS 204)", pqSignature: true })
+    );
+    expect(findings.find((f) => f.standard === "FIPS 204")?.status).toBe("detected");
+  });
+});
+
+describe("assessRpc", () => {
+  it("always states the chain-layer limitation", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult(),
+      rpc: rpcId(),
+      headers: analyzeHeaders(new Headers()),
+      cert: cert(),
+      standards: evaluateStandards(tlsResult(), cert()),
+    });
+    expect(a.limitations.some((l) => l.includes("Chain-layer cryptography"))).toBe(true);
+  });
+  it("names the edge in limitations when TLS is gateway-terminated", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult(),
+      rpc: rpcId(),
+      headers: [],
+      cert: cert(),
+      standards: [],
+    });
+    expect(a.limitations.some((l) => l.includes("Cloudflare"))).toBe(true);
+  });
+  it("records identity facts as evidence", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult(),
+      rpc: rpcId(),
+      headers: [],
+      cert: cert(),
+      standards: [],
+    });
+    expect(a.evidenceLines.some((l) => l.includes("XDC Network"))).toBe(true);
+    expect(a.evidenceLines.some((l) => l.includes("chain id 50"))).toBe(true);
+  });
+  it("notes when no RPC family answered instead of inventing identity", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult(),
+      rpc: rpcId({ family: "unknown", chainId: undefined, network: undefined, evidence: [] }),
+      headers: [],
+      cert: cert(),
+      standards: [],
+    });
+    expect(a.limitations.some((l) => l.includes("No JSON-RPC family"))).toBe(true);
+  });
+});
