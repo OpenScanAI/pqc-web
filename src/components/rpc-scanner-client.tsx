@@ -35,6 +35,18 @@ interface ScanResponse {
     evidence: Array<{ method: string; value: string }>;
     notes: string[];
   };
+  chainLayer?: {
+    verdict: "classical" | "unusual" | "not-observable" | "not-measured";
+    findings: Array<{ hash: string; scheme: string; detail: string }>;
+    sampleTxs: number;
+    sampleBlocks: number;
+    signers: string[];
+    latestBlock?: number;
+    latestBlockAgeSec?: number;
+    blockCadenceSec?: number;
+    evidence: string[];
+    caveat?: string;
+  };
   tls?: {
     versions: Record<string, { status: string; detail?: string }>;
     handshake: { ok: boolean; protocol?: string; cipher?: string; group?: string };
@@ -225,6 +237,62 @@ export default function RpcScannerClient() {
                     ? "The endpoint requires authentication. TLS, certificate and header checks still ran."
                     : "No JSON-RPC family (EVM, Solana, Substrate) answered. TLS, certificate and header checks still ran."}
                 </p>
+              )}
+            </Section>
+          )}
+
+          {result.chainLayer && result.chainLayer.verdict !== "not-measured" && (
+            <Section title="Chain layer">
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    result.chainLayer.verdict === "classical"
+                      ? "bg-amber-400/10 text-amber-300"
+                      : result.chainLayer.verdict === "unusual"
+                        ? "bg-red-400/10 text-red-300"
+                        : "bg-[var(--bg)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  {result.chainLayer.verdict === "classical"
+                    ? "classical signatures observed"
+                    : result.chainLayer.verdict === "unusual"
+                      ? "unusual signatures — needs review"
+                      : "not observable"}
+                </span>
+                <span className="text-xs text-[var(--text-muted)]">
+                  {result.chainLayer.sampleTxs} transaction(s) sampled across the last {result.chainLayer.sampleBlocks} blocks
+                </span>
+              </div>
+              {result.chainLayer.latestBlock !== undefined && (
+                <Row
+                  label="Latest block"
+                  value={`${result.chainLayer.latestBlock.toLocaleString("en-US")}${
+                    result.chainLayer.latestBlockAgeSec !== undefined
+                      ? ` · ${result.chainLayer.latestBlockAgeSec}s ago`
+                      : ""
+                  }${
+                    result.chainLayer.blockCadenceSec !== undefined
+                      ? ` · ~${result.chainLayer.blockCadenceSec}s cadence`
+                      : ""
+                  }`}
+                  mono
+                />
+              )}
+              {result.chainLayer.signers.length > 0 && (
+                <Row label="Sampled signers" value={result.chainLayer.signers.length} mono />
+              )}
+              {result.chainLayer.findings.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  {result.chainLayer.findings.slice(0, 5).map((f) => (
+                    <div key={f.hash} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-2">
+                      <p className="font-mono text-xs text-[var(--text-muted)]">{f.hash.slice(0, 20)}…</p>
+                      <p className="text-xs">{f.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {result.chainLayer.caveat && (
+                <p className="mt-3 text-xs text-[var(--text-muted)]">{result.chainLayer.caveat}</p>
               )}
             </Section>
           )}

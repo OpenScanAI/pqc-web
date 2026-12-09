@@ -119,6 +119,61 @@ if (report.rpc.family === "evm" && report.rpc.chainId) {
   }
 }
 
+// [CHAIN] independent chain-layer check for EVM endpoints: sample recent
+// blocks, classify transaction signatures by raw r/s sizes and v encoding.
+if (report.rpc.family === "evm" && report.rpc.blockNumber) {
+  try {
+    const latest = report.rpc.blockNumber; // already decimal from the [RPC] step
+    const window = 24;
+    const countPayload = Array.from({ length: window }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i + 1,
+      method: "eth_getBlockTransactionCountByNumber",
+      params: [`0x${(latest - i).toString(16)}`],
+    }));
+    const countsRaw = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "pqcscanx-verify/1.0 (+https://pq.openscan.ai)" },
+      body: JSON.stringify(countPayload),
+      signal: AbortSignal.timeout(10000),
+    }).then((r) => r.json()).catch(() => []);
+    const withTx = (Array.isArray(countsRaw) ? countsRaw : [])
+      .map((c) => ({ block: latest - ((c.id ?? 1) - 1), n: parseInt(c.result ?? "0x0", 16) }))
+      .filter((x) => x.n > 0)
+      .sort((a, b) => b.block - a.block);
+    if (withTx.length === 0) {
+      report.chainLayer = { verdict: "not-observable", note: `no transactions in last ${window} blocks` };
+    } else {
+      const b = await (async () => {
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "user-agent": "pqcscanx-verify/1.0 (+https://pq.openscan.ai)" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: [`0x${withTx[0].block.toString(16)}`, true] }),
+          signal: AbortSignal.timeout(10000),
+        }).then((x) => x.json());
+        return r.result;
+      })();
+      const txs = (b?.transactions ?? []).slice(0, 10);
+      const classified = txs.map((tx) => {
+        const rLen = (tx.r?.length ?? 2) / 2 - 1;
+        const sLen = (tx.s?.length ?? 2) / 2 - 1;
+        const v = parseInt(tx.v ?? "0x0", 16);
+        const eip155 = v - ((report.rpc.chainId ?? 0) * 2 + 35);
+        const classical = rLen <= 33 && sLen <= 33 && (eip155 === 0 || eip155 === 1 || v === 27 || v === 28 || tx.type !== "0x0");
+        return { hash: tx.hash?.slice(0, 18), rBytes: rLen, sBytes: sLen, v: `0x${v.toString(16)}`, classical };
+      });
+      report.chainLayer = {
+        verdict: classified.every((c) => c.classical) ? "classical" : "unusual",
+        sampledTxs: classified.length,
+        sampledFromBlock: withTx[0].block,
+        transactions: classified,
+      };
+    }
+  } catch (e) {
+    report.chainLayer = { error: String(e) };
+  }
+}
+
 // [HDR] headers from the JSON-RPC POST itself
 const hdr = await rpc(["web3_clientVersion"]);
 for (const h of [

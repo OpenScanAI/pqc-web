@@ -9,6 +9,7 @@ import type { RpcIdentity } from "./rpc-detect";
 import type { HeaderFinding } from "./rpc-headers";
 import type { CertAnalysis } from "./cert";
 import type { StandardFinding } from "./pqc-standards";
+import type { ChainLayerResult } from "./chain-layer";
 
 export interface RpcAssessment extends Assessment {
   /** Per-area measured facts shown as the report's evidence section. */
@@ -20,11 +21,12 @@ export interface RpcAssessment extends Assessment {
 export function assessRpc(input: {
   tlsScan: ScanResult;
   rpc: RpcIdentity;
+  chainLayer?: ChainLayerResult;
   headers: HeaderFinding[];
   cert: CertAnalysis | null;
   standards: StandardFinding[];
 }): RpcAssessment {
-  const { tlsScan, rpc, headers, cert, standards } = input;
+  const { tlsScan, rpc, chainLayer, headers, cert, standards } = input;
   const base = assess(tlsScan);
 
   const evidenceLines: string[] = [];
@@ -80,9 +82,26 @@ export function assessRpc(input: {
       `TLS is terminated at the ${tlsScan.edge} edge, not necessarily at the node itself. Transport findings describe the gateway the public endpoint is fronted by.`
     );
   }
-  limitations.push(
-    "Chain-layer cryptography (transaction signatures such as secp256k1 ECDSA or Ed25519) cannot be measured over RPC or TLS and is not covered by this grade."
-  );
+  // Chain-layer evidence: measured when the family supports inspection,
+  // an explicit limitation otherwise.
+  if (chainLayer && chainLayer.verdict !== "not-measured") {
+    if (chainLayer.latestBlock !== undefined) {
+      const age =
+        chainLayer.latestBlockAgeSec !== undefined
+          ? `, latest block ${chainLayer.latestBlockAgeSec}s old`
+          : "";
+      const cadence =
+        chainLayer.blockCadenceSec !== undefined ? `, ~${chainLayer.blockCadenceSec}s block time` : "";
+      evidenceLines.push(`Chain is live: block ${chainLayer.latestBlock.toLocaleString("en-US")}${age}${cadence}.`);
+    }
+    evidenceLines.push(...chainLayer.evidence);
+    if (chainLayer.caveat) limitations.push(chainLayer.caveat);
+  } else {
+    limitations.push(
+      chainLayer?.caveat ??
+        "Chain-layer cryptography (transaction signatures such as secp256k1 ECDSA or Ed25519) cannot be measured over RPC or TLS and is not covered by this grade."
+    );
+  }
   limitations.push(...(tlsScan.limitations ?? []));
 
   return { ...base, label, summary, evidenceLines, limitations };

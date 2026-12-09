@@ -7,6 +7,7 @@ import { analyzeHeaders, type HeaderFinding } from "./rpc-headers";
 import { analyzeCert, type CertAnalysis } from "./cert";
 import { evaluateStandards, type StandardFinding } from "./pqc-standards";
 import { assessRpc, type RpcAssessment } from "./rpc-assess";
+import { inspectChainLayer, type ChainLayerResult } from "./chain-layer";
 
 export interface RpcScanResult {
   ok: true;
@@ -14,6 +15,7 @@ export interface RpcScanResult {
   url: string;
   scannedAt: string;
   rpc: RpcIdentity;
+  chainLayer: ChainLayerResult;
   tls: ScanResult;
   headers: HeaderFinding[];
   cert: CertAnalysis | null;
@@ -63,9 +65,32 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
     analyzeCert(pin, port),
   ]);
 
+  // Chain-layer inspection is EVM-only for now; other families report
+  // not-measured rather than guess at their transaction formats.
+  const chainLayer: ChainLayerResult =
+    rpc.family === "evm"
+      ? await inspectChainLayer(pin, port, path, rpc.chainId).catch(() => ({
+          verdict: "not-measured" as const,
+          findings: [],
+          sampleTxs: 0,
+          sampleBlocks: 0,
+          signers: [],
+          evidence: [],
+          caveat: "Chain-layer inspection failed.",
+        }))
+      : {
+          verdict: "not-measured" as const,
+          findings: [],
+          sampleTxs: 0,
+          sampleBlocks: 0,
+          signers: [],
+          evidence: [],
+          caveat: `Chain-layer inspection is not implemented for ${rpc.family === "unknown" ? "unidentified" : rpc.family} endpoints.`,
+        };
+
   const headers = analyzeHeaders(rpc.headers);
   const standards = evaluateStandards(tls, cert);
-  const assessment = assessRpc({ tlsScan: tls, rpc, headers, cert, standards });
+  const assessment = assessRpc({ tlsScan: tls, rpc, chainLayer, headers, cert, standards });
 
   return {
     ok: true,
@@ -73,6 +98,7 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
     url,
     scannedAt: new Date().toISOString(),
     rpc,
+    chainLayer,
     tls,
     headers,
     cert,
