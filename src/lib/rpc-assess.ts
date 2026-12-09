@@ -69,7 +69,13 @@ export function assessRpc(input: {
   }
 
   // Honest framing of what transport facts mean for an RPC endpoint.
+  let label = base.label;
+  let summary = base.summary;
   if (tlsScan.edge !== "unknown") {
+    // The grade must not be misread as a property of the node: TLS — and
+    // with it any hybrid PQC key exchange — is provided by the CDN edge.
+    label = `${base.label} · ${tlsScan.edge} edge`;
+    summary = `${base.summary} Measured at the ${tlsScan.edge} edge that terminates TLS for this endpoint; the origin node's TLS stack is not directly visible.`;
     limitations.push(
       `TLS is terminated at the ${tlsScan.edge} edge, not necessarily at the node itself. Transport findings describe the gateway the public endpoint is fronted by.`
     );
@@ -79,5 +85,5 @@ export function assessRpc(input: {
   );
   limitations.push(...(tlsScan.limitations ?? []));
 
-  return { ...base, evidenceLines, limitations };
+  return { ...base, label, summary, evidenceLines, limitations };
 }

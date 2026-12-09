@@ -178,7 +178,12 @@ export default function RpcScannerClient() {
                 <p className="text-lg font-semibold" style={{ color: gradeStyle.color }}>
                   {a.label} · {a.score}/100
                 </p>
-                <p className="max-w-[70ch] text-sm text-[var(--text-muted)]">{a.summary}</p>
+                {result.tls && result.tls.edge !== "unknown" && (
+                  <span className="mt-1 inline-block rounded-full bg-amber-400/10 px-2.5 py-1 text-xs font-semibold text-amber-300">
+                    TLS terminated at {result.tls.edge} edge — not the node itself
+                  </span>
+                )}
+                <p className="mt-1 max-w-[70ch] text-sm text-[var(--text-muted)]">{a.summary}</p>
               </div>
             </div>
             <p className="mt-3 text-xs text-[var(--text-muted)]">

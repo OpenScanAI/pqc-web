@@ -108,6 +108,17 @@ describe("evaluateStandards", () => {
     const findings = evaluateStandards(tlsResult({ handshake: { ok: true, group: "X25519MLKEM768" } }), cert());
     expect(findings.find((f) => f.standard === "FIPS 203")?.status).toBe("detected");
   });
+  it("attributes FIPS 203 detection to the edge when TLS is CDN-terminated", () => {
+    const findings = evaluateStandards(tlsResult({ handshake: { ok: true, group: "X25519MLKEM768" } }), cert());
+    expect(findings.find((f) => f.standard === "FIPS 203")?.evidence).toContain("Cloudflare edge");
+  });
+  it("leaves FIPS 203 evidence unattributed for direct connections", () => {
+    const findings = evaluateStandards(
+      tlsResult({ edge: "unknown", handshake: { ok: true, group: "X25519MLKEM768" } }),
+      cert()
+    );
+    expect(findings.find((f) => f.standard === "FIPS 203")?.evidence).not.toContain("edge");
+  });
   it("detects FIPS 203 when only the forced hybrid probe succeeded", () => {
     const findings = evaluateStandards(tlsResult({ hybridOnly: { ok: true } }), cert());
     expect(findings.find((f) => f.standard === "FIPS 203")?.status).toBe("detected");
@@ -153,6 +164,22 @@ describe("assessRpc", () => {
       standards: [],
     });
     expect(a.limitations.some((l) => l.includes("Cloudflare"))).toBe(true);
+  });
+  it("attributes the grade to the edge, not the node, when TLS is CDN-terminated", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult({ handshake: { ok: true, group: "X25519MLKEM768" } }),
+      rpc: rpcId(),
+      headers: [],
+      cert: cert(),
+      standards: [],
+    });
+    expect(a.label).toContain("Cloudflare edge");
+    expect(a.summary).toContain("origin node's TLS stack is not directly visible");
+  });
+  it("does not attribute grades to an edge when the host is reached directly", () => {
+    const direct = tlsResult({ edge: "unknown", handshake: { ok: true, group: "X25519MLKEM768" } });
+    const a = assessRpc({ tlsScan: direct, rpc: rpcId(), headers: [], cert: cert(), standards: [] });
+    expect(a.label).not.toContain("edge");
   });
   it("records identity facts as evidence", () => {
     const a = assessRpc({

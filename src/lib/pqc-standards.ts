@@ -17,21 +17,26 @@ export function evaluateStandards(tlsScan: ScanResult, cert: CertAnalysis | null
   const findings: StandardFinding[] = [];
 
   // FIPS 203 ML-KEM: visible as a TLS 1.3 key-exchange group
-  // (X25519MLKEM768 = hybrid ML-KEM-768).
+  // (X25519MLKEM768 = hybrid ML-KEM-768). When TLS is terminated at a CDN
+  // edge, the capability belongs to the edge and must be attributed to it.
+  const edgeNote =
+    tlsScan.edge !== "unknown"
+      ? ` Measured at the ${tlsScan.edge} edge that terminates TLS for this endpoint; the origin node's TLS stack is not directly visible.`
+      : "";
   const defaultGroup = tlsScan.handshake.group;
   if (isPq(defaultGroup)) {
     findings.push({
       standard: "FIPS 203",
       algorithm: "ML-KEM",
       status: "detected",
-      evidence: `Default TLS handshake negotiated ${defaultGroup} (hybrid ML-KEM-768 key exchange).`,
+      evidence: `Default TLS handshake negotiated ${defaultGroup} (hybrid ML-KEM-768 key exchange).${edgeNote}`,
     });
   } else if (tlsScan.hybridOnly.ok) {
     findings.push({
       standard: "FIPS 203",
       algorithm: "ML-KEM",
       status: "detected",
-      evidence: "Server accepted a hybrid-only X25519MLKEM768 handshake (ML-KEM-768), though the default handshake used a classical group.",
+      evidence: `Server accepted a hybrid-only X25519MLKEM768 handshake (ML-KEM-768), though the default handshake used a classical group.${edgeNote}`,
     });
   } else if (tlsScan.hybridOnly.measured === false) {
     findings.push({
