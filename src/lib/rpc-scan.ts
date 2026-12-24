@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { scan, resolvePublic, TargetRefusedError, type ScanResult } from "./scan";
 import { detectRpc, type RpcIdentity } from "./rpc-detect";
 import { analyzeHeaders, type HeaderFinding } from "./rpc-headers";
-import { analyzeCert, type CertAnalysis } from "./cert";
+import type { CertAnalysis } from "./cert";
 import { evaluateStandards, type StandardFinding } from "./pqc-standards";
 import { assessRpc, type RpcAssessment } from "./rpc-assess";
 import { inspectChainLayer, type ChainLayerResult } from "./chain-layer";
@@ -73,10 +73,9 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
 
   // TLS scan re-resolves the same host; both layers pin the first public
   // address independently, so neither can be rebound between checks.
-  const [tls, rpc, cert] = await Promise.all([
+  const [tls, rpc] = await Promise.all([
     scan(`${host}:${port}`),
     detectRpc(pin, port, path),
-    analyzeCert(pin, port),
   ]);
 
   // Chain-layer inspection is EVM-only for now; other families report
@@ -102,6 +101,7 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
           caveat: `Chain-layer inspection is not implemented for ${rpc.family === "unknown" ? "unidentified" : rpc.family} endpoints.`,
         };
 
+  const cert = tls.cert ?? null;
   const headers = analyzeHeaders(rpc.headers);
   const standards = evaluateStandards(tls, cert);
   const assessment = assessRpc({ tlsScan: tls, rpc, chainLayer, headers, cert, standards });
