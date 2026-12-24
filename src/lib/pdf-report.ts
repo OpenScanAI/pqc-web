@@ -11,6 +11,7 @@ interface Assessment {
   upgrade: string[];
   later: string[];
   level?: string;
+  compliance?: Array<{ framework: string; status: string; failed: string[]; unknown: string[] }>;
   breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
   fine: string[];
 }
@@ -161,6 +162,16 @@ export function buildPdf(data: ReportData): Blob {
     heading(`Score breakdown${a.level ? ` (level ${a.level})` : ""}`);
     for (const r of a.breakdown) {
       bullet(`${r.check}${r.note ? ` - ${r.note}` : ""}: ${r.max ? `${r.points}/${r.max}` : r.points}`);
+    }
+    y += 4;
+  }
+
+  if (a.compliance?.length) {
+    heading("Policy frameworks");
+    for (const c of a.compliance) {
+      bullet(`${c.framework}: ${c.status.toUpperCase()}`);
+      for (const t of c.failed) bullet(`fails: ${t}`, 6);
+      for (const t of c.unknown) bullet(`not measured: ${t}`, 6);
     }
     y += 4;
   }
