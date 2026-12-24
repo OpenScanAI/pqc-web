@@ -4,6 +4,7 @@ import tls from "node:tls";
 import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
+import { detectSignature } from "./cert";
 
 export interface VersionResult {
   status: "accepted" | "rejected" | "unreachable" | "unclear" | "unmeasured";
@@ -220,15 +221,6 @@ async function probeHandshake(
   }
 }
 
-// Certificate signature OID byte patterns found inside the DER.
-const SIG_OIDS: Array<[string, number[]]> = [
-  ["ecdsa-with-SHA256", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]],
-  ["ecdsa-with-SHA384", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]],
-  ["sha256WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b]],
-  ["sha384WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c]],
-  ["sha1WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05]],
-];
-
 async function certInfo(
   pin: Pinned,
   port: number
@@ -238,13 +230,7 @@ async function certInfo(
     const cert = socket.getPeerCertificate(true);
     socket.end();
     if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
-    let sig = "";
-    for (const [name, oid] of SIG_OIDS) {
-      if ((cert.raw as Buffer).includes(Buffer.from(oid))) {
-        sig = name;
-        break;
-      }
-    }
+    const sig = detectSignature(cert.raw as Buffer).name;
     const issuer =
       cert.issuer && typeof cert.issuer === "object"
         ? ((cert.issuer as Record<string, string>).O ??
