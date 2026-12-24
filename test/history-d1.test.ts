@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-// @ts-ignore node:sqlite has no types in this @types/node version
+// @ts-expect-error node:sqlite has no types in this @types/node version
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { d1Store, type D1Like, type StoredScan } from "@/lib/history";
