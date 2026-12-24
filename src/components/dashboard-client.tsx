@@ -2,6 +2,8 @@
 
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
+import { remediationFor } from "@/lib/remediation";
+import type { ScanResult } from "@/lib/scan";
 import { buildPdf } from "@/lib/pdf-report";
 
 interface Assessment {
@@ -32,6 +34,7 @@ interface ScanResponse {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  server?: string;
   groups?: Record<string, boolean>;
   changes?: Array<{ path: string; before: string; after: string; kind: string }>;
   perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string }>;
@@ -249,6 +252,25 @@ export default function DashboardClient() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {result.versions && result.handshake && remediationFor(result as unknown as ScanResult).length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">How to fix it</h2>
+              <div className="space-y-5">
+                {remediationFor(result as unknown as ScanResult).map((r) => (
+                  <div key={r.code}>
+                    <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                      <span className="font-medium">{r.title} <span className="text-[var(--text-muted)]">({r.stack})</span></span>
+                      <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(r.snippet)}>
+                        Copy
+                      </button>
+                    </div>
+                    <pre className="overflow-x-auto rounded-lg bg-[var(--bg)] p-3 font-mono text-xs">{r.snippet}</pre>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
