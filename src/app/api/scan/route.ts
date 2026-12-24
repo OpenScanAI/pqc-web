@@ -3,6 +3,7 @@ import { scan, parseTarget, ScannerUnavailableError, TargetRefusedError } from "
 import { getCached, putCached } from "@/lib/scan-cache";
 import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
+import { diffStored, type StoredPayload } from "@/lib/diff";
 import { saveScan, listScans, type StoredScan } from "@/lib/history";
 
 export const maxDuration = 60;
@@ -92,8 +93,10 @@ export async function POST(request: Request) {
     const previous = stored[0];
     await saveScan(entry).catch(() => undefined);
 
+    const changes = previous?.data ? diffStored(previous.data as StoredPayload, payload) : [];
     const response = {
       ...payload,
+      changes,
       previous: previous
         ? { id: previous.id, scannedAt: previous.scannedAt, grade: previous.grade, score: previous.score }
         : null,

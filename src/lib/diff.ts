@@ -71,6 +71,16 @@ export interface DiffInput {
   current: { scan: ScanResult; assessment: Assessment };
 }
 
+/** Stored scans keep the flat API payload: the scan fields plus `assessment`. */
+export type StoredPayload = ScanResult & { assessment: Assessment };
+
+export function diffStored(previous: StoredPayload, current: StoredPayload): Change[] {
+  return diffScans({
+    previous: { scan: previous, assessment: previous.assessment },
+    current: { scan: current, assessment: current.assessment },
+  });
+}
+
 export function diffScans(input: DiffInput): Change[] {
   const prev = input.previous.scan;
   const curr = input.current.scan;
@@ -93,6 +103,11 @@ export function diffScans(input: DiffInput): Change[] {
   // Probe results
   pushBoolean(changes, "Classical-only probe accepted", prev.classicalOnly.ok, curr.classicalOnly.ok);
   pushBoolean(changes, "Hybrid-only probe accepted", prev.hybridOnly.ok, curr.hybridOnly.ok);
+
+  // Key exchange groups
+  for (const g of new Set([...Object.keys(prev.groups ?? {}), ...Object.keys(curr.groups ?? {})])) {
+    pushBoolean(changes, `Group ${g} accepted`, prev.groups?.[g], curr.groups?.[g]);
+  }
 
   // Certificate and edge
   pushScalar(changes, "Certificate signature", prev.certSig, curr.certSig);
