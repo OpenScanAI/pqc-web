@@ -32,6 +32,7 @@ interface ScanResponse {
   validTo?: string;
   edge?: string;
   groups?: Record<string, boolean>;
+  perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string }>;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -225,6 +226,22 @@ export default function DashboardClient() {
                     <tr key={r.check} className="border-t border-[var(--border)]">
                       <td className="py-2">{r.check}{r.note ? <span className="text-[var(--text-muted)]"> · {r.note}</span> : null}</td>
                       <td className="py-2 text-right font-mono">{r.max ? `${r.points}/${r.max}` : r.points || "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {result.perAddress && result.perAddress.length > 1 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Resolved addresses</h2>
+              <table className="w-full text-sm">
+                <tbody>
+                  {result.perAddress.map((r) => (
+                    <tr key={r.ip} className="border-t border-[var(--border)]">
+                      <td className="py-2 font-mono">{r.ip}</td>
+                      <td className="py-2 text-right">{r.tls13 ? "TLS 1.3" : "no TLS 1.3"} · {r.pq ? "hybrid PQ" : "classical"}{r.group ? ` (${r.group})` : ""}</td>
                     </tr>
                   ))}
                 </tbody>
