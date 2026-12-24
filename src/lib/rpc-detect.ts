@@ -31,12 +31,37 @@ export interface RpcIdentity {
   /** Headers captured from the JSON-RPC POST response. */
   headers: Headers;
   notes: string[];
+  /** JSON-RPC errors returned per method (rate limit, auth, upstream failure...). */
+  rpcErrors?: RpcMethodError[];
 }
 
-interface JsonRpcReply {
+export interface RpcMethodError {
+  method: string;
+  code?: number;
+  message: string;
+  /** True for -32601 (method not found): the node is healthy, it just lacks the method. */
+  unsupported: boolean;
+}
+
+export interface JsonRpcReply {
   id?: number;
   result?: unknown;
-  error?: { code?: number; message?: string };
+  error?: { code?: number; message?: string; data?: unknown };
+}
+
+/** Normalise a reply's `error` into a finding; undefined when the reply has none. */
+export function toRpcError(method: string, reply: JsonRpcReply | undefined): RpcMethodError | undefined {
+  const e = reply?.error;
+  if (!e || typeof e !== "object") return undefined;
+  const data = typeof e.data === "string" ? e.data : "";
+  const message = [e.message, data].filter(Boolean).join(" — ").slice(0, 200) || "unknown error";
+  return { method, code: e.code, message, unsupported: e.code === -32601 };
+}
+
+export function describeRpcError(e: RpcMethodError): string {
+  return e.unsupported
+    ? `${e.method} is not supported by this node (${e.code}: ${e.message})`
+    : `degraded: ${e.method} returned ${e.code ?? "an error"} (${e.message})`;
 }
 
 export function rpcPost(
@@ -151,6 +176,16 @@ function answers(replies: JsonRpcReply[] | null, methods: readonly string[]): Ma
   return out;
 }
 
+function errorsOf(replies: JsonRpcReply[] | null, methods: readonly string[]): RpcMethodError[] {
+  const out: RpcMethodError[] = [];
+  replies?.forEach((r, i) => {
+    const m = (r?.id && methods[r.id - 1]) || methods[i];
+    const e = m ? toRpcError(m, r) : undefined;
+    if (e) out.push(e);
+  });
+  return out;
+}
+
 /** Well-known EVM chain ids. The full registry is huge; unknown ids are
  * reported numerically and the verify harness cross-checks the registry. */
 export const EVM_CHAINS: Record<number, string> = {
@@ -191,6 +226,7 @@ export async function detectRpc(pin: Pinned, port: number, path: string): Promis
   ];
 
   let lastStatus = 0;
+  const rpcErrors: RpcMethodError[] = [];
   for (const { family, methods } of families) {
     let call;
     try {
@@ -220,7 +256,12 @@ export async function detectRpc(pin: Pinned, port: number, path: string): Promis
       }
     }
     const got = answers(call.replies, methods);
-    if (got.size === 0) continue;
+    const errs = errorsOf(call.replies, methods);
+    if (got.size === 0) {
+      rpcErrors.push(...errs);
+      continue;
+    }
+    rpcErrors.push(...errs);
     latencyMs = latencyMs ?? call.latencyMs;
     for (const [m, v] of got) evidence.push({ method: m, value: typeof v === "string" ? v : JSON.stringify(v) });
 
@@ -238,6 +279,7 @@ export async function detectRpc(pin: Pinned, port: number, path: string): Promis
         evidence,
         headers,
         notes,
+        rpcErrors,
       };
     }
     if (family === "solana") {
@@ -251,6 +293,7 @@ export async function detectRpc(pin: Pinned, port: number, path: string): Promis
         evidence,
         headers,
         notes,
+        rpcErrors,
       };
     }
     // substrate
@@ -265,9 +308,10 @@ export async function detectRpc(pin: Pinned, port: number, path: string): Promis
       evidence,
       headers,
       notes,
+      rpcErrors,
     };
   }
 
   if (lastStatus) notes.push(`No JSON-RPC family answered (last HTTP status ${lastStatus}).`);
-  return { family: "unknown", evidence, headers, notes: [...new Set(notes)] };
+  return { family: "unknown", evidence, headers, notes: [...new Set(notes)], rpcErrors };
 }
