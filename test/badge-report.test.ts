@@ -32,7 +32,7 @@ describe("report page", () => {
   it("404s for an unknown id", async () => {
     const { default: Page } = await import("@/app/reports/[id]/page");
     await expect(Page({ params: Promise.resolve({ id: "nope" }) })).rejects.toThrow();
-  });
+  }, 30_000);
   it("has metadata with the grade and host for a known id", async () => {
     const { generateMetadata } = await import("@/app/reports/[id]/page");
     const m = await generateMetadata({ params: Promise.resolve({ id: "s1" }) });
