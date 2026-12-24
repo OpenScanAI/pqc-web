@@ -232,3 +232,26 @@ describe("JSON-RPC errors", () => {
     expect(toRpcError("x", { result: "0x1" })).toBeUndefined();
   });
 });
+
+describe("assessRpc liveness and chain-layer gates (#81)", () => {
+  const pqTls = () => tlsResult({ handshake: { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" } });
+  const run = (rpc: RpcIdentity, chain?: Parameters<typeof assessRpc>[0]["chainLayer"]) =>
+    assessRpc({ tlsScan: pqTls(), rpc, chainLayer: chain, headers: [], cert: cert(), standards: [] });
+  const chain = (verdict: "classical" | "not-measured") => ({
+    verdict, findings: [], sampleTxs: 0, sampleBlocks: 0, signers: [], evidence: [],
+  });
+
+  it("gives UNKNOWN, not B, to an endpoint that is not serving JSON-RPC", () => {
+    const a = run(rpcId({ family: "unknown", notes: ["No JSON-RPC family answered (last HTTP status 502)."] }));
+    expect(a.grade).toBe("UNKNOWN");
+    expect(a.score).toBe(0);
+  });
+  it("caps A at B when the chain layer is classical", () => {
+    expect(run(rpcId(), chain("not-measured")).grade).toBe("A");
+    expect(run(rpcId(), chain("classical")).grade).toBe("B");
+  });
+  it("caps A at B when the endpoint returns JSON-RPC errors", () => {
+    const rpc = rpcId({ rpcErrors: [{ method: "eth_blockNumber", code: -32005, message: "Rate Limit", unsupported: false }] });
+    expect(run(rpc, chain("not-measured")).grade).toBe("B");
+  });
+});

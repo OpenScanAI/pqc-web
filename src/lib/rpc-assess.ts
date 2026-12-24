@@ -114,5 +114,42 @@ export function assessRpc(input: {
   }
   limitations.push(...(tlsScan.limitations ?? []));
 
-  return { ...base, label, summary, evidenceLines, limitations };
+  let grade = base.grade;
+  let score = base.score;
+
+  // Liveness gate: a transport grade says nothing about an endpoint that is
+  // not a working JSON-RPC service (dead, 5xx, auth wall, wrong protocol).
+  if (rpc.family === "unknown") {
+    const why = rpc.requiresAuth ? "demands authentication" : rpc.notes[0] ?? "did not answer as a JSON-RPC endpoint";
+    return {
+      ...base,
+      grade: "UNKNOWN",
+      score: 0,
+      label: "Not a working RPC endpoint",
+      summary: `The endpoint ${why.replace(/\.$/, "")}. No readiness grade is given for an endpoint that is not serving JSON-RPC.`,
+      evidenceLines,
+      limitations,
+    };
+  }
+
+  // Caps: an A means transport AND chain layer are ready. Classical or
+  // unusual transaction signatures, or an endpoint failing its own calls,
+  // hold the grade at B (full rubric: issue #13).
+  if (grade === "A") {
+    const failing = [...(rpc.rpcErrors ?? []), ...(chainLayer?.rpcErrors ?? [])].some((e) => !e.unsupported);
+    const capReason =
+      chainLayer?.verdict === "classical" || chainLayer?.verdict === "unusual"
+        ? `chain-layer verdict is ${chainLayer.verdict}`
+        : failing
+          ? "the endpoint returned JSON-RPC errors (degraded)"
+          : undefined;
+    if (capReason) {
+      grade = "B";
+      score = 70;
+      label = `Partially Ready${label.slice(base.label.length)}`;
+      summary = `Transport is PQC-ready, but the grade is capped at B: ${capReason}.`;
+    }
+  }
+
+  return { ...base, grade, score, label, summary, evidenceLines, limitations };
 }
