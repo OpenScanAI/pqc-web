@@ -24,6 +24,15 @@ export interface HandshakeResult {
 export const PQ_GROUPS = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM768", "MLKEM1024"];
 export const CLASSICAL_GROUPS = ["X25519", "secp256r1", "secp384r1"];
 
+export interface AddressResult {
+  ip: string;
+  tls13: boolean;
+  pq: boolean;
+  group?: string;
+}
+
+const MAX_ADDRESSES = 8;
+
 export interface ScanResult {
   target: string;
   versions: Record<string, VersionResult>;
@@ -35,6 +44,10 @@ export interface ScanResult {
   cert?: CertAnalysis | null;
   /** Per-group acceptance from forced-group probes; absent when not measured (Workers). */
   groups?: Record<string, boolean>;
+  /** TLS 1.3 and PQ result per resolved address (first address is the full probe). */
+  perAddress?: AddressResult[];
+  /** True when more than MAX_ADDRESSES resolved and the rest were skipped. */
+  addressesCapped?: boolean;
   issuer: string;
   validTo: string;
   edge: string;
@@ -381,6 +394,29 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     batch.forEach((g, j) => (groups[g] = res[j].ok));
   }
 
+  // Same checks on every other resolved address (SNI stays the host name).
+  const addrs = [...new Set(resolution.addresses)];
+  const perAddress: AddressResult[] = [
+    { ip: pin.addr, tls13: v13.status === "accepted", pq: hybridOnly.ok || isPq(handshake.group), group: handshake.group },
+  ];
+  const others = addrs.filter((a) => a !== pin.addr).slice(0, MAX_ADDRESSES - 1);
+  for (let i = 0; i < others.length; i += 3) {
+    perAddress.push(
+      ...(await Promise.all(
+        others.slice(i, i + 3).map(async (ip) => {
+          const p: Pinned = { host, addr: ip };
+          const [t13, hs, hy] = await Promise.all([
+            probeVersion(p, port, "TLSv1.3"),
+            probeHandshake(p, port),
+            probeHandshake(p, port, "X25519MLKEM768"),
+          ]);
+          const group = hs.group ?? (hy.ok ? "X25519MLKEM768" : hs.ok ? "X25519" : undefined);
+          return { ip, tls13: t13.status === "accepted", pq: hy.ok || isPq(hs.group), group };
+        })
+      ))
+    );
+  }
+
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
   // instead of grading every host as "not ready".
   const versions = [v10, v11, v12, v13];
@@ -413,6 +449,8 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     certSig: cert.sig,
     cert: cert.cert,
     groups,
+    perAddress,
+    addressesCapped: addrs.length > MAX_ADDRESSES,
     issuer: cert.issuer,
     validTo: cert.validTo,
     edge: edgeInfo.edge,
