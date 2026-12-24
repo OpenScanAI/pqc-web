@@ -95,6 +95,18 @@ function gradeScan(scan: ScanResult): GradeOnly {
     );
   }
 
+  const c = scan.cert;
+  if (c) {
+    if (c.chainTrusted === false) upgrade.push(`The certificate chain is not trusted (${c.chainError}). Fix the chain or the certificate.`);
+    else if (c.chainTrusted) fine.push("The certificate chain is trusted.");
+    if (c.daysToExpiry !== undefined && c.daysToExpiry < 0) drop.push("The certificate has expired. Renew it now.");
+    else if (c.daysToExpiry !== undefined && c.daysToExpiry < 30) upgrade.push(`The certificate expires in ${c.daysToExpiry} day(s). Renew it.`);
+    const weak =
+      (c.publicKeyAlgorithm === "rsa" && c.keyBits !== undefined && c.keyBits < 2048) ||
+      (c.publicKeyAlgorithm === "ec" && c.keyBits !== undefined && c.keyBits < 256);
+    if (weak) drop.push(`The certificate key is weak (${c.publicKeyAlgorithm} ${c.keyBits}-bit). Replace it.`);
+  }
+
   if (scan.source === "radar") {
     // Only the default key exchange was measured. Grade on that alone and
     // say what was not checked.
