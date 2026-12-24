@@ -96,6 +96,22 @@ python3 tls_pq_check.py example.com other-domain.com`}</Code>
             </ul>
           </Section>
 
+          <Section id="qsafe" title="PQ Chain Scorecard API and MCP">
+            <p className="mb-3 text-sm text-[var(--text-muted)]">
+              Blockchain quantum-readiness scores, ordered by PQ score. Filters: <code>chain</code> (id), <code>tier</code>{" "}
+              (quantum-ready, hardening, at-risk, critical) and <code>search</code>.
+            </p>
+            <Code>{`GET /api/qsafe
+GET /api/qsafe?chain=xdc
+GET /api/qsafe?tier=at-risk`}</Code>
+            <p className="mb-3 mt-5 text-sm text-[var(--text-muted)]">
+              The MCP endpoint (<code>POST /mcp</code>, JSON-RPC) exposes <code>get_qsafe_index</code> (optional{" "}
+              <code>tier</code>) and <code>get_chain_score</code> (<code>chain</code> id or name):
+            </p>
+            <Code>{`{ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": { "name": "get_chain_score", "arguments": { "chain": "ethereum" } } }`}</Code>
+          </Section>
+
           <Section id="integration" title="Integration example">
             <Code>{`// Scan from a CI job (Node 18+)
 const res = await fetch("https://your-host/api/scan", {
