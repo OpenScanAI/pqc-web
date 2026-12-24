@@ -29,6 +29,8 @@ export interface ScanResult {
   issuer: string;
   validTo: string;
   edge: string;
+  /** Raw HTTP Server header, a fact only; says nothing about TLS termination. */
+  server?: string;
   error?: string;
   /** Which engine produced the result. */
   source?: "tls-probe" | "radar";
@@ -92,7 +94,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
   }
 
   const unmeasured: VersionResult = { status: "unmeasured" };
-  const edge = await edgePromise;
+  const { edge, server } = await edgePromise;
   const bugs = Object.entries(r.bugs ?? {})
     .filter(([, v]) => v)
     .map(([k]) => k);
@@ -111,6 +113,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     issuer: "",
     validTo: "",
     edge,
+    server,
     source: "radar",
     limitations: [
       "Key exchange measured by Cloudflare Radar. TLS 1.0-1.2 support, forced-group probes and certificate details were not measured.",
@@ -301,20 +304,29 @@ async function edgeHeaders(pin: Pinned, port: number): Promise<Headers> {
   }
 }
 
-async function detectEdge(pin: Pinned, port: number): Promise<string> {
+/**
+ * Attribute to a CDN only on a real fingerprint. A plain `Server` header
+ * (nginx, awselb) names a reverse proxy, not an edge, so it is reported as a
+ * fact in `server` and makes no claim about where TLS terminates.
+ */
+export function edgeFromHeaders(h: Headers): { edge: string; server?: string } {
+  const server = h.get("server")?.replace("()", "").trim() || undefined;
+  const sv = server?.toLowerCase();
+  let edge = "unknown";
+  if (h.get("cf-ray") || sv === "cloudflare") edge = "Cloudflare";
+  else if (sv === "netlify" || h.get("x-nf-request-id")) edge = "Netlify";
+  else if (h.get("x-amz-cf-id") || sv === "cloudfront") edge = "CloudFront";
+  else if (h.get("x-vercel-id") || sv === "vercel") edge = "Vercel";
+  else if (h.get("x-fastly-request-id")) edge = "Fastly";
+  else if (sv?.startsWith("akamaighost") || h.get("x-akamai-transformed")) edge = "Akamai";
+  return { edge, server };
+}
+
+async function detectEdge(pin: Pinned, port: number): Promise<{ edge: string; server?: string }> {
   try {
-    const headers = await edgeHeaders(pin, port);
-    if (headers.get("cf-ray") || headers.get("server")?.toLowerCase() === "cloudflare") {
-      return "Cloudflare";
-    }
-    if (headers.get("server")?.toLowerCase() === "netlify" || headers.get("x-nf-request-id")) {
-      return "Netlify";
-    }
-    const server = headers.get("server");
-    if (server) return server.replace("()", "").trim() || "unknown";
-    return "unknown";
+    return edgeFromHeaders(await edgeHeaders(pin, port));
   } catch {
-    return "unknown";
+    return { edge: "unknown" };
   }
 }
 
@@ -370,7 +382,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   if (isWorkersRuntime()) return radarScan(pin, port, target);
 
   // All probes are independent: run them in one round, not two.
-  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
+  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edgeInfo] = await Promise.all([
     probeVersion(pin, port, "TLSv1"),
     probeVersion(pin, port, "TLSv1.1"),
     probeVersion(pin, port, "TLSv1.2"),
@@ -415,7 +427,8 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     certSig: cert.sig,
     issuer: cert.issuer,
     validTo: cert.validTo,
-    edge,
+    edge: edgeInfo.edge,
+    server: edgeInfo.server,
     source: "tls-probe",
   };
 }
