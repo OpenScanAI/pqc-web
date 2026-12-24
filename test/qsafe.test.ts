@@ -107,4 +107,14 @@ describe("fetchQsafeRankings", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("keeps the board ordered by pqScore with sequential ranks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("error", { status: 500 })));
+    const { chains } = await fetchQsafeRankings();
+    chains.forEach((c, i) => {
+      expect(c.rank).toBe(i + 1);
+      if (i > 0) expect(chains[i - 1].pqScore).toBeGreaterThanOrEqual(c.pqScore);
+    });
+    vi.unstubAllGlobals();
+  });
 });
