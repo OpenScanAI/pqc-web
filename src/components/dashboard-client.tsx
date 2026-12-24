@@ -32,6 +32,7 @@ interface ScanResponse {
   validTo?: string;
   edge?: string;
   groups?: Record<string, boolean>;
+  changes?: Array<{ path: string; before: string; after: string; kind: string }>;
   perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string }>;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
@@ -262,6 +263,20 @@ export default function DashboardClient() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {result.changes && result.changes.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+              <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">Since last scan</h2>
+              <ul className="space-y-1 text-sm">
+                {result.changes.map((c, i) => (
+                  <li key={i}>
+                    <span className="font-medium">{c.path}</span>:{" "}
+                    <span className="text-[var(--text-muted)]">{c.before} → {c.after}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
