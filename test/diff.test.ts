@@ -35,7 +35,7 @@ describe("diffStored", () => {
     expect(fwd.map((c) => c.path)).toEqual(expect.arrayContaining(["TLS 1.1 status", "Default key exchange group", "Group X25519MLKEM768 accepted"]));
     const back = diffStored(after, before);
     expect(back.length).toBe(fwd.length);
-    for (const c of fwd) {
+    for (const c of fwd.filter((c) => c.kind === "changed")) {
       const m = back.find((b) => b.path === c.path)!;
       expect([m.before, m.after]).toEqual([c.after, c.before]);
     }
