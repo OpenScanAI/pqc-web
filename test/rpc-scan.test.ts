@@ -255,3 +255,15 @@ describe("assessRpc liveness and chain-layer gates (#81)", () => {
     expect(run(rpc, chain("not-measured")).grade).toBe("B");
   });
 });
+
+describe("rubric on RPC caps", () => {
+  it("capped breakdown still sums to the score", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult({ handshake: { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" } }),
+      rpc: rpcId(), headers: [], cert: cert(), standards: [],
+      chainLayer: { verdict: "classical", findings: [], sampleTxs: 0, sampleBlocks: 0, signers: [], evidence: [] },
+    });
+    expect(a.grade).toBe("B");
+    expect(a.breakdown.reduce((n, r) => n + r.points, 0)).toBe(a.score);
+  });
+});

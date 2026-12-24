@@ -10,6 +10,8 @@ interface Assessment {
   drop: string[];
   upgrade: string[];
   later: string[];
+  level?: string;
+  breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
   fine: string[];
 }
 
@@ -153,6 +155,14 @@ export function buildPdf(data: ReportData): Blob {
   const summaryLines = doc.splitTextToSize(a.summary, width);
   doc.text(summaryLines, margin, y);
   y += summaryLines.length * 6 + 8;
+
+  if (a.breakdown?.length) {
+    heading(`Score breakdown${a.level ? ` (level ${a.level})` : ""}`);
+    for (const r of a.breakdown) {
+      bullet(`${r.check}${r.note ? ` - ${r.note}` : ""}: ${r.max ? `${r.points}/${r.max}` : r.points}`);
+    }
+    y += 4;
+  }
 
   // ---------- Previous comparison ----------
   if (data.previous) {

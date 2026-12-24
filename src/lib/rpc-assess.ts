@@ -116,6 +116,8 @@ export function assessRpc(input: {
 
   let grade = base.grade;
   let score = base.score;
+  let breakdown = base.breakdown;
+  let level = base.level;
 
   // Liveness gate: a transport grade says nothing about an endpoint that is
   // not a working JSON-RPC service (dead, 5xx, auth wall, wrong protocol).
@@ -125,6 +127,8 @@ export function assessRpc(input: {
       ...base,
       grade: "UNKNOWN",
       score: 0,
+      level: "L0",
+      breakdown: [],
       label: "Not a working RPC endpoint",
       summary: `The endpoint ${why.replace(/\.$/, "")}. No readiness grade is given for an endpoint that is not serving JSON-RPC.`,
       evidenceLines,
@@ -145,11 +149,13 @@ export function assessRpc(input: {
           : undefined;
     if (capReason) {
       grade = "B";
-      score = 70;
+      score = Math.min(score, 89);
+      breakdown = [...breakdown, { check: `Cap: ${capReason}`, points: score - base.score, max: 0 }];
+      level = "L3";
       label = `Partially Ready${label.slice(base.label.length)}`;
       summary = `Transport is PQC-ready, but the grade is capped at B: ${capReason}.`;
     }
   }
 
-  return { ...base, grade, score, label, summary, evidenceLines, limitations };
+  return { ...base, grade, score, breakdown, level, label, summary, evidenceLines, limitations };
 }
