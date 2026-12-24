@@ -151,7 +151,7 @@ export async function inspectChainLayer(
     sampleBlocks: 0,
     signers: [],
     evidence: [],
-    caveat: errors.length ? `${caveat} ${errors.map(describeRpcError).join("; ")}.` : caveat,
+    caveat: errors.length ? `${caveat} ${[...new Set(errors.map(describeRpcError))].join("; ")}.` : caveat,
     rpcErrors: errors,
   });
 
