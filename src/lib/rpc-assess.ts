@@ -112,6 +112,9 @@ export function assessRpc(input: {
         "Chain-layer cryptography (transaction signatures such as secp256k1 ECDSA or Ed25519) cannot be measured over RPC or TLS and is not covered by this grade."
     );
   }
+  if (tlsScan.edge === "unknown" && tlsScan.server) {
+    evidenceLines.push(`HTTP Server header: ${tlsScan.server}. This makes no claim about where TLS terminates.`);
+  }
   limitations.push(...(tlsScan.limitations ?? []));
 
   let grade = base.grade;

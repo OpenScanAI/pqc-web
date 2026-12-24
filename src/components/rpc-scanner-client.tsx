@@ -51,6 +51,7 @@ interface ScanResponse {
     versions: Record<string, { status: string; detail?: string }>;
     handshake: { ok: boolean; protocol?: string; cipher?: string; group?: string };
     edge: string;
+    server?: string;
     source?: string;
   };
   headers?: HeaderFinding[];
@@ -365,6 +366,7 @@ export default function RpcScannerClient() {
                 <Row label="Key exchange" value={result.tls.handshake.group ?? "unknown"} mono />
                 <Row label="Cipher" value={result.tls.handshake.cipher ?? "unknown"} mono />
                 <Row label="TLS edge" value={result.tls.edge} mono />
+                {result.tls.server && <Row label="Server header" value={result.tls.server} mono />}
               </div>
             </Section>
           )}
