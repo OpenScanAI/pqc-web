@@ -315,3 +315,15 @@ describe("per-address consistency (#15)", () => {
     expect(assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: [mixed[0], { ...mixed[0], ip: "3.3.3.3" }] })).upgrade.join(" ")).not.toMatch(/disagree/);
   });
 });
+
+describe("mergeProbe (#3)", () => {
+  it("keeps the probe result and notes a Radar disagreement", async () => {
+    const { mergeProbe } = await import("@/lib/scan");
+    const probe = tlsResult({ hybridOnly: { ok: true }, handshake: { ok: true, group: "X25519MLKEM768" } });
+    const radar = tlsResult({ source: "radar", hybridOnly: { ok: false }, handshake: { ok: true, group: "X25519" } });
+    const m = mergeProbe(probe, radar);
+    expect(m.source).toBe("tls-probe");
+    expect(m.limitations?.join(" ")).toMatch(/disagree/);
+    expect(mergeProbe(probe, probe).limitations).toEqual([]);
+  });
+});

@@ -32,6 +32,7 @@ npx wrangler dev
 | Variable | Where | Purpose |
 |---|---|---|
 | `CLOUDFLARE_RADAR_TOKEN` | Worker secret (`npx wrangler secret put CLOUDFLARE_RADAR_TOKEN`) | Cloudflare API token with **Radar: Read**. Without it, scans on Workers return 503. |
+| `SCANNER_URL`, `SCANNER_TOKEN` | Worker secrets; `SCANNER_TOKEN` also set on the Node host | Optional. Base URL of a Node deployment (Railway/Render, `next start`) that serves `POST /api/probe`. When both are set the Worker runs the full TLS probe there (versions, groups, certificate) and uses Radar only as a cross-check; on any failure it falls back to Radar. Set `SCANNER_TOKEN` on the Node host to enable `/api/probe`. |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Worker secret / env | Optional AI analyst (`/api/ai`). |
 | `SCAN_HISTORY_DIR` | Node only | Directory for the JSON scan history (default `.scan-history`). History does not persist on Workers yet: see OpenScanAI/pqc-web#4. |
 
