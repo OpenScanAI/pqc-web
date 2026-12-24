@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { rpcScan, validateRpcUrl } from "@/lib/rpc-scan";
+import { rpcScan, rpcTarget, validateRpcUrl } from "@/lib/rpc-scan";
 import { ScannerUnavailableError, TargetRefusedError } from "@/lib/scan";
 import { getCached, putCached } from "@/lib/scan-cache";
 import { clientKey } from "@/lib/client-key";
@@ -36,12 +36,12 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as { url?: string } | null;
-  const { host, port, error } = validateRpcUrl(body?.url ?? "");
-  if (error || !host || !port) {
+  const { host, port, path, error } = validateRpcUrl(body?.url ?? "");
+  if (error || !host || !port || !path) {
     return NextResponse.json({ ok: false, error: error ?? "Invalid RPC URL." }, { status: 400 });
   }
 
-  const key = `rpc:${host}:${port}`;
+  const key = `rpc:${rpcTarget(host, port, path)}`;
   const cached = await getCached<Record<string, unknown>>(key).catch(() => undefined);
   if (cached) {
     return NextResponse.json({ ...cached, cached: true });

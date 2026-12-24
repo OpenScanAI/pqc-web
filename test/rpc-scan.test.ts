@@ -3,7 +3,7 @@ import { evmChainLabel, EVM_CHAINS } from "@/lib/rpc-detect";
 import { analyzeHeaders } from "@/lib/rpc-headers";
 import { evaluateStandards } from "@/lib/pqc-standards";
 import { assessRpc } from "@/lib/rpc-assess";
-import { validateRpcUrl, redactRpcUrl } from "@/lib/rpc-scan";
+import { validateRpcUrl, redactRpcUrl, rpcTarget } from "@/lib/rpc-scan";
 import type { ScanResult } from "@/lib/scan";
 import type { CertAnalysis } from "@/lib/cert";
 import type { RpcIdentity } from "@/lib/rpc-detect";
@@ -209,5 +209,14 @@ describe("redactRpcUrl", () => {
     expect(redactRpcUrl("https://host.example/v3/SECRETKEY")).toBe("https://host.example/…");
     expect(redactRpcUrl("https://host.example:8545/?apikey=SECRET")).toBe("https://host.example:8545/…");
     expect(redactRpcUrl("https://host.example")).toBe("https://host.example");
+  });
+});
+
+describe("rpcTarget", () => {
+  it("separates paths on the same host for cache and history", () => {
+    expect(rpcTarget("h.example", 443, "/")).toBe("h.example:443");
+    const a = rpcTarget("h.example", 443, "/v1/key-a");
+    expect(a).not.toBe(rpcTarget("h.example", 443, "/v1/key-b"));
+    expect(a).not.toContain("key-a");
   });
 });
