@@ -9,6 +9,8 @@ import type { Pinned } from "./scan";
 
 const BLOCK_WINDOW = 24;
 const TX_SAMPLE_CAP = 10;
+const MAX_WINDOWS = 3;
+const MAX_SAMPLE_BLOCKS = 3;
 
 export type SignatureScheme = "secp256k1-ecdsa" | "unusual";
 
@@ -157,43 +159,56 @@ export async function inspectChainLayer(
   const latest = hexToInt(latestHex);
   if (latest === undefined) return empty("Node did not report a block number.");
 
-  // One batch: transaction counts for the last BLOCK_WINDOW blocks.
-  const countPayload = Array.from({ length: BLOCK_WINDOW }, (_, i) => ({
-    jsonrpc: "2.0",
-    id: i + 1,
-    method: "eth_getBlockTransactionCountByNumber",
-    params: [`0x${(latest - i).toString(16)}`],
-  }));
-  const countsRes = await rpcPost(pin, port, path, countPayload);
-  let counts: Array<{ id?: number; result?: string; error?: JsonRpcReply["error"] }> = [];
-  try {
-    const parsed = JSON.parse(countsRes.body) as unknown;
-    if (Array.isArray(parsed)) counts = parsed;
-    else {
-      const e = toRpcError("eth_getBlockTransactionCountByNumber", parsed as JsonRpcReply);
+  // One batch of transaction counts per window. Widen backwards while the
+  // window is empty (quiet chains, testnets) up to MAX_WINDOWS.
+  const countWindow = async (top: number): Promise<Map<number, number> | null> => {
+    const payload = Array.from({ length: BLOCK_WINDOW }, (_, i) => ({
+      jsonrpc: "2.0",
+      id: i + 1,
+      method: "eth_getBlockTransactionCountByNumber",
+      params: [`0x${(top - i).toString(16)}`],
+    }));
+    const res = await rpcPost(pin, port, path, payload);
+    let counts: Array<{ id?: number; result?: string; error?: JsonRpcReply["error"] }> = [];
+    try {
+      const parsed = JSON.parse(res.body) as unknown;
+      if (Array.isArray(parsed)) counts = parsed;
+      else {
+        const e = toRpcError("eth_getBlockTransactionCountByNumber", parsed as JsonRpcReply);
+        if (e) errors.push(e);
+      }
+    } catch {
+      // fall through
+    }
+    const batchErr = counts.find((c) => c.error);
+    if (batchErr) {
+      const e = toRpcError("eth_getBlockTransactionCountByNumber", batchErr);
       if (e) errors.push(e);
     }
-  } catch {
-    // fall through
-  }
-  if (counts.length === 0) return empty("Block transaction counts could not be read.");
+    if (counts.length === 0) return null;
+    const m = new Map<number, number>();
+    for (const c of counts) if (typeof c.id === "number") m.set(top - (c.id - 1), hexToInt(c.result) ?? 0);
+    return m;
+  };
 
-  const batchErr = counts.find((c) => c.error);
-  if (batchErr) {
-    const e = toRpcError("eth_getBlockTransactionCountByNumber", batchErr);
-    if (e) errors.push(e);
+  let withTx: Array<[number, number]> = [];
+  let windows = 0;
+  for (let w = 0; w < MAX_WINDOWS && withTx.length === 0; w++) {
+    const m = await countWindow(latest - w * BLOCK_WINDOW);
+    if (!m) {
+      if (w === 0) return empty("Block transaction counts could not be read.");
+      break;
+    }
+    windows++;
+    withTx = [...m.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   }
-  const countByBlock = new Map<number, number>();
-  for (const c of counts) {
-    if (typeof c.id === "number") countByBlock.set(latest - (c.id - 1), hexToInt(c.result) ?? 0);
-  }
-  const withTx = [...countByBlock.entries()].filter(([, n]) => n > 0).sort((a, b) => b[0] - a[0]);
+  const scanned = windows * BLOCK_WINDOW;
 
   // Block timestamps for liveness/cadence: fetch the newest block and the
   // fullest block (they may be the same).
   const fullest = withTx[0];
-  const blocksToFetch = new Set<number>([latest, latest - 1]);
-  if (fullest) blocksToFetch.add(fullest[0]);
+  const sampleNums = withTx.slice(0, MAX_SAMPLE_BLOCKS).map(([n]) => n);
+  const blocksToFetch = new Set<number>([latest, latest - 1, ...sampleNums]);
   const blocks: EvmBlock[] = [];
   for (const n of blocksToFetch) {
     const b = await rpcCall<EvmBlock>(pin, port, path, "eth_getBlockByNumber", [`0x${n.toString(16)}`, true], errors);
@@ -213,21 +228,30 @@ export async function inspectChainLayer(
       verdict: "not-observable",
       findings: [],
       sampleTxs: 0,
-      sampleBlocks: BLOCK_WINDOW,
+      sampleBlocks: scanned,
       signers: [],
       latestBlock: latest,
       latestBlockAgeSec,
       blockCadenceSec,
       rpcErrors: errors,
-      evidence: [`Last ${BLOCK_WINDOW} blocks contained no transactions to inspect.`],
+      evidence: [`The last ${scanned} blocks contained no transactions to inspect.`],
       caveat: "No transactions in the sampled window; the signature scheme cannot be observed from empty blocks.",
     };
   }
 
-  const fullBlock = blocks.find((b) => hexToInt(b.number) === fullest[0])
-    ?? (await rpcCall<EvmBlock>(pin, port, path, "eth_getBlockByNumber", [`0x${fullest[0].toString(16)}`, true], errors));
-  const txs = (fullBlock?.transactions ?? []).slice(0, TX_SAMPLE_CAP);
+  // Sample up to TX_SAMPLE_CAP transactions spread over the fullest blocks.
+  const txs: EvmTx[] = [];
+  let sampledBlocks = 0;
+  for (const n of sampleNums) {
+    const blk = blocks.find((b) => hexToInt(b.number) === n);
+    const room = TX_SAMPLE_CAP - txs.length;
+    if (!blk || room <= 0) continue;
+    const take = Math.ceil(room / (sampleNums.length - sampledBlocks));
+    txs.push(...(blk.transactions ?? []).slice(0, take));
+    sampledBlocks++;
+  }
   const findings = txs.map((tx) => classifyTxSignature(tx, chainId));
+  if (txs.length === 0) return empty("Sampled blocks could not be fetched.");
   const signers = [...new Set(txs.map((t) => t.from?.toLowerCase()).filter((x): x is string => Boolean(x)))];
 
   const unusual = findings.filter((f) => f.scheme === "unusual");
@@ -236,10 +260,10 @@ export async function inspectChainLayer(
   const evidence: string[] = [];
   if (verdict === "classical") {
     evidence.push(
-      `All ${findings.length} sampled transaction(s) in the last ${BLOCK_WINDOW} blocks use classical secp256k1 ECDSA signatures.`
+      `All ${findings.length} sampled transaction(s), taken from ${sampledBlocks} block(s) of the last ${scanned}, have the structure of secp256k1 ECDSA signatures (type, v and 32-byte r/s).`
     );
     const eip155 = findings.find((f) => f.detail.includes("EIP-155"));
-    if (eip155) evidence.push(`Signature encoding verified: ${eip155.detail}.`);
+    if (eip155) evidence.push(`Encoding consistent with secp256k1: ${eip155.detail}. The signer was not recovered (no ecrecover), so this is a structural check, not a signature verification.`);
   } else {
     evidence.push(
       `${unusual.length} of ${findings.length} sampled transaction(s) have a non-standard signature structure and need manual review.`
@@ -250,7 +274,7 @@ export async function inspectChainLayer(
     verdict,
     findings,
     sampleTxs: findings.length,
-    sampleBlocks: BLOCK_WINDOW,
+    sampleBlocks: sampledBlocks,
     signers,
     latestBlock: latest,
     latestBlockAgeSec,
