@@ -20,6 +20,10 @@ export interface HandshakeResult {
   group?: string;
 }
 
+/** Key exchange groups probed one at a time (hybrid and pure ML-KEM, then classical). */
+export const PQ_GROUPS = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM768", "MLKEM1024"];
+export const CLASSICAL_GROUPS = ["X25519", "secp256r1", "secp384r1"];
+
 export interface ScanResult {
   target: string;
   versions: Record<string, VersionResult>;
@@ -29,6 +33,8 @@ export interface ScanResult {
   certSig: string;
   /** Parsed leaf certificate (key, chain trust, expiry); absent when not measured. */
   cert?: CertAnalysis | null;
+  /** Per-group acceptance from forced-group probes; absent when not measured (Workers). */
+  groups?: Record<string, boolean>;
   issuer: string;
   validTo: string;
   edge: string;
@@ -366,6 +372,15 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     detectEdge(pin, port),
   ]);
 
+  // Remaining groups, three at a time to stay gentle on the target.
+  const groups: Record<string, boolean> = { X25519: classicalOnly.ok, X25519MLKEM768: hybridOnly.ok };
+  const rest = [...PQ_GROUPS, ...CLASSICAL_GROUPS].filter((g) => !(g in groups));
+  for (let i = 0; i < rest.length; i += 3) {
+    const batch = rest.slice(i, i + 3);
+    const res = await Promise.all(batch.map((g) => probeHandshake(pin, port, g)));
+    batch.forEach((g, j) => (groups[g] = res[j].ok));
+  }
+
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
   // instead of grading every host as "not ready".
   const versions = [v10, v11, v12, v13];
@@ -397,6 +412,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     hybridOnly,
     certSig: cert.sig,
     cert: cert.cert,
+    groups,
     issuer: cert.issuer,
     validTo: cert.validTo,
     edge: edgeInfo.edge,
