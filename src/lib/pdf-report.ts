@@ -13,6 +13,9 @@ interface Assessment {
   upgrade: string[];
   later: string[];
   level?: string;
+  /** RPC scans: measured facts and what the scan could not determine. */
+  evidenceLines?: string[];
+  limitations?: string[];
   compliance?: Array<{ framework: string; status: string; failed: string[]; unknown: string[] }>;
   breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
   fine: string[];
@@ -165,6 +168,17 @@ export function buildPdf(data: ReportData): Blob {
     for (const r of a.breakdown) {
       bullet(`${r.check}${r.note ? ` - ${r.note}` : ""}: ${r.max ? `${r.points}/${r.max}` : r.points}`);
     }
+    y += 4;
+  }
+
+  if (a.evidenceLines?.length) {
+    heading("Evidence");
+    for (const l of a.evidenceLines) bullet(l);
+    y += 4;
+  }
+  if (a.limitations?.length) {
+    heading("Scope and limitations");
+    for (const l of a.limitations) bullet(l);
     y += 4;
   }
 

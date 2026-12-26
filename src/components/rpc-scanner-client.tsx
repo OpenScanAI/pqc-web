@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buildPdf, type ReportData } from "@/lib/pdf-report";
 
 interface HeaderFinding {
   header: string;
@@ -126,6 +127,20 @@ export default function RpcScannerClient() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResponse | null>(null);
+
+  function downloadPdf() {
+    if (!result?.assessment) return;
+    // The PDF builder reads the flat TLS fields; RPC results nest them under `tls`.
+    const data = { ...result.tls, id: result.id, target: result.target, scannedAt: result.scannedAt, assessment: result.assessment } as unknown as ReportData;
+    const url = URL.createObjectURL(buildPdf(data));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `pqc-rpc-assessment-${result.target?.replace(/[^a-z0-9.-]/gi, "_")}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   async function runScan(e: React.FormEvent) {
     e.preventDefault();
@@ -447,6 +462,27 @@ export default function RpcScannerClient() {
               </ul>
             </Section>
           )}
+
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            {result.id && (
+              <span className="text-sm text-[var(--text-muted)]">
+                Export:{" "}
+                {(["json", "sarif", "csv", "html", "cbom"] as const).map((f, i) => (
+                  <span key={f}>
+                    {i > 0 && " · "}
+                    <a className="underline" href={`/api/history/${result.id}?format=${f}`}>{f.toUpperCase()}</a>
+                  </span>
+                ))}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={downloadPdf}
+              className="btn-push rounded-full bg-[var(--accent)] px-6 py-3 font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
+            >
+              Download PDF report
+            </button>
+          </div>
         </div>
       )}
     </div>
