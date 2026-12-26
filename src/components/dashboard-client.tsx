@@ -3,6 +3,8 @@
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
 import { buildPdf } from "@/lib/pdf-report";
+import type { ExportFormat } from "@/lib/export";
+import { EXPORT_FORMATS } from "@/lib/export";
 
 interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -72,6 +74,7 @@ export default function DashboardClient() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResponse | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [exporting, setExporting] = useState<ExportFormat | null>(null);
 
   async function runScan(e: React.FormEvent) {
     e.preventDefault();
@@ -114,6 +117,28 @@ export default function DashboardClient() {
       URL.revokeObjectURL(url);
     } finally {
       setDownloading(false);
+    }
+  }
+
+  async function downloadExport(format: ExportFormat) {
+    if (!result?.id) return;
+    setExporting(format);
+    try {
+      const res = await fetch(`/api/scan/${result.id}?format=${format}`);
+      if (!res.ok) throw new Error("Export failed.");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `pqcscanx-${result.id}.${format === "sarif" ? "sarif" : format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed.");
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -294,15 +319,26 @@ export default function DashboardClient() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-3">
             <button
               type="button"
               onClick={downloadPdf}
               disabled={downloading}
-              className="btn-push rounded-full bg-[var(--accent)] px-6 py-3 font-semibold text-[var(--accent-ink)] transition hover:opacity-85 disabled:opacity-60"
+              className="btn-push rounded-full bg-[var(--accent)] px-5 py-3 font-semibold text-[var(--accent-ink)] transition hover:opacity-85 disabled:opacity-60"
             >
-              {downloading ? "Building PDF..." : "Download PDF report"}
+              {downloading ? "Building PDF..." : "PDF"}
             </button>
+            {EXPORT_FORMATS.map((format) => (
+              <button
+                key={format}
+                type="button"
+                onClick={() => downloadExport(format)}
+                disabled={exporting === format}
+                className="btn-push rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-5 py-3 font-semibold text-[var(--text)] transition hover:opacity-85 disabled:opacity-60"
+              >
+                {exporting === format ? `Building ${format.toUpperCase()}...` : format.toUpperCase()}
+              </button>
+            ))}
           </div>
         </div>
       )}
