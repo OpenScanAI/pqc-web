@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 interface ScanRow {
   id: string;
+  kind?: "rpc";
   target: string;
   scannedAt: string;
   grade: string;
@@ -102,7 +103,14 @@ export default function ReportsList() {
             <tbody>
               {filtered.map((row) => (
                 <tr key={row.id} className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--bg-elevated)]">
-                  <td className="px-5 py-3 font-medium">{row.target}</td>
+                  <td className="px-5 py-3 font-medium">
+                    {row.target}
+                    {row.kind === "rpc" && (
+                      <span className="ml-2 rounded-full bg-[var(--bg)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--accent)]">
+                        RPC
+                      </span>
+                    )}
+                  </td>
                   <td className="px-5 py-3">
                     <span className={`rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${GRADE_STYLE[row.grade] ?? GRADE_STYLE.UNKNOWN}`}>
                       {row.grade}

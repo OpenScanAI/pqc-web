@@ -117,8 +117,6 @@ if (data.assessment.grade === "C") {
             </ul>
           </Section>
 
-          
-
           <Section id="repo" title="Source">
             <a
               href="https://github.com/XDCIndia/pqc-web"

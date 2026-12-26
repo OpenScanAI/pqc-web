@@ -5,6 +5,8 @@ import path from "node:path";
 
 export interface StoredScan {
   id: string;
+  /** "rpc" for blockchain RPC endpoint scans; undefined = domain TLS scan. */
+  kind?: "rpc";
   target: string;
   scannedAt: string;
   grade: string;
