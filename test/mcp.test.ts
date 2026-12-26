@@ -51,6 +51,8 @@ vi.mock("@/lib/qsafe-cache", () => ({
   })),
 }));
 
+// The raw ClientHello probe opens real TCP sockets, which these TLS-level mocks do not cover.
+vi.mock("@/lib/clienthello", async (orig) => ({ ...(await orig<object>()), probeInterop: async () => undefined }));
 vi.mock("node:dns/promises", () => ({ default: { lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) } }));
 vi.mock("node:https", () => ({
   default: {
