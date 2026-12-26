@@ -36,6 +36,7 @@ interface ScanResponse {
   edge?: string;
   server?: string;
   groups?: Record<string, boolean>;
+  ciphers?: { tls12: string[]; tls13: string[] };
   changes?: Array<{ path: string; before: string; after: string; kind: string }>;
   perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string }>;
   assessment?: Assessment;
@@ -287,6 +288,16 @@ export default function DashboardClient() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {result.ciphers && (result.ciphers.tls12.length > 0 || result.ciphers.tls13.length > 0) && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Accepted cipher suites</h2>
+              <p className="font-mono text-xs text-[var(--text-muted)]">TLS 1.3</p>
+              <p className="mb-3 font-mono text-sm">{result.ciphers.tls13.join(", ") || "none"}</p>
+              <p className="font-mono text-xs text-[var(--text-muted)]">TLS 1.2</p>
+              <p className="font-mono text-sm">{result.ciphers.tls12.join(", ") || "none"}</p>
             </div>
           )}
 
