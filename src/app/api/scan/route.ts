@@ -4,6 +4,7 @@ import { getCached, putCached } from "@/lib/scan-cache";
 import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
 import { saveScan, listScans, type StoredScan } from "@/lib/history";
+import { diffScans } from "@/lib/diff";
 
 export const maxDuration = 60;
 
@@ -92,11 +93,19 @@ export async function POST(request: Request) {
     const previous = stored[0];
     await saveScan(entry).catch(() => undefined);
 
+    const previousData = previous?.data as Record<string, unknown> | undefined;
+    const previousScan = previousData ? ((previousData as unknown) as { scan: Parameters<typeof assess>[0]; assessment: ReturnType<typeof assess> }).scan : undefined;
+    const previousAssessment = previousData ? ((previousData as unknown) as { scan: Parameters<typeof assess>[0]; assessment: ReturnType<typeof assess> }).assessment : undefined;
+    const changes = previousScan && previousAssessment
+      ? diffScans({ previous: { scan: previousScan, assessment: previousAssessment }, current: { scan: result, assessment } })
+      : [];
+
     const response = {
       ...payload,
       previous: previous
         ? { id: previous.id, scannedAt: previous.scannedAt, grade: previous.grade, score: previous.score }
         : null,
+      changes,
     };
     await putCached(key, response).catch(() => undefined);
     return NextResponse.json({ ...response, cached: false });

@@ -15,6 +15,13 @@ interface Assessment {
   fine: string[];
 }
 
+interface Change {
+  path: string;
+  before: string;
+  after: string;
+  kind: "changed" | "added" | "removed";
+}
+
 interface ScanResponse {
   ok: boolean;
   error?: string;
@@ -31,6 +38,7 @@ interface ScanResponse {
   edge?: string;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
+  changes?: Change[];
 }
 
 const GRADE_STYLES: Record<string, { color: string; bg: string }> = {
@@ -208,6 +216,43 @@ export default function DashboardClient() {
                     ? `Regressed by ${result.previous.score - a.score} points.`
                     : "No change in score."}
               </p>
+
+              <div className="mt-4">
+                <h3 className="mb-2 font-mono text-xs uppercase tracking-[0.15em] text-[var(--text-muted)]">
+                  Since last scan
+                </h3>
+                {!result.changes || result.changes.length === 0 ? (
+                  <p className="text-sm text-[var(--text-muted)]">No changes.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {result.changes.map((change, i) => (
+                      <li key={i} className="flex flex-wrap items-baseline gap-2 text-sm">
+                        <span
+                          className={`font-mono text-xs font-bold ${
+                            change.kind === "added"
+                              ? "text-emerald-400"
+                              : change.kind === "removed"
+                                ? "text-red-400"
+                                : "text-amber-400"
+                          }`}
+                        >
+                          {change.kind === "added" ? "+" : change.kind === "removed" ? "-" : "~"}
+                        </span>
+                        <span className="font-medium">{change.path}</span>
+                        {change.kind === "changed" ? (
+                          <span className="text-[var(--text-muted)]">
+                            {change.before} → {change.after}
+                          </span>
+                        ) : change.kind === "added" ? (
+                          <span className="text-emerald-300">{change.after}</span>
+                        ) : (
+                          <span className="text-red-300 line-through">{change.before}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
           )}
 
