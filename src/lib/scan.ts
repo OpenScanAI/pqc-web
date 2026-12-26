@@ -1,6 +1,7 @@
 // Port of tls_pq_check.py to Node.js built-in tls module.
 // Requires Node with OpenSSL 3.5+ for hybrid group probing (X25519MLKEM768).
 import tls from "node:tls";
+import net from "node:net";
 import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
@@ -139,7 +140,86 @@ export interface Pinned {
   addr: string;
 }
 
-function connect(pin: Pinned, opts: tls.ConnectionOptions): Promise<tls.TLSSocket> {
+export interface ProtocolConfig {
+  scheme: string;
+  implicitTls: boolean;
+  startTlsCommand?: string;
+  startTlsReady?: RegExp;
+}
+
+export const PROTOCOLS: Record<string, ProtocolConfig> = {
+  https: { scheme: "https", implicitTls: true },
+  smtps: { scheme: "smtps", implicitTls: true },
+  imaps: { scheme: "imaps", implicitTls: true },
+  pop3s: { scheme: "pop3s", implicitTls: true },
+  ldaps: { scheme: "ldaps", implicitTls: true },
+  postgres: { scheme: "postgres", implicitTls: true },
+  smtp: { scheme: "smtp", implicitTls: false, startTlsCommand: "EHLO pqcscanx\r\nSTARTTLS\r\n", startTlsReady: /^220 / },
+  imap: { scheme: "imap", implicitTls: false, startTlsCommand: "a001 STARTTLS\r\n", startTlsReady: /^a001 OK / },
+  pop3: { scheme: "pop3", implicitTls: false, startTlsCommand: "STLS\r\n", startTlsReady: /^\+OK / },
+};
+
+const ALLOWED_PORTS: Record<string, Set<number>> = {
+  https: new Set([443, 8443]),
+  smtp: new Set([25, 587, 2525]),
+  smtps: new Set([465, 8465]),
+  imap: new Set([143]),
+  imaps: new Set([993]),
+  pop3: new Set([110]),
+  pop3s: new Set([995]),
+  ldaps: new Set([636]),
+  postgres: new Set([5432]),
+};
+
+function readUntil(socket: net.Socket, pattern: RegExp, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let buffer = "";
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("STARTTLS response timeout"));
+    }, timeoutMs);
+    const onData = (data: Buffer) => {
+      buffer += data.toString("utf8");
+      if (pattern.test(buffer)) {
+        cleanup();
+        resolve(buffer);
+      }
+    };
+    const onError = (err: Error) => {
+      cleanup();
+      reject(err);
+    };
+    const onTimeout = () => {
+      cleanup();
+      reject(new Error("STARTTLS response timeout"));
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      socket.off("data", onData);
+      socket.off("error", onError);
+      socket.off("timeout", onTimeout);
+    };
+    socket.on("data", onData);
+    socket.once("error", onError);
+    socket.once("timeout", onTimeout);
+  });
+}
+
+async function runStartTls(socket: net.Socket, protocol: ProtocolConfig): Promise<void> {
+  const command = protocol.startTlsCommand;
+  const ready = protocol.startTlsReady;
+  if (!command || !ready) return;
+  await new Promise<void>((resolve, reject) => {
+    socket.write(command, (err) => (err ? reject(err) : resolve()));
+  });
+  await readUntil(socket, ready, TIMEOUT_MS);
+}
+
+function connect(
+  pin: Pinned,
+  opts: tls.ConnectionOptions,
+  protocol: ProtocolConfig = PROTOCOLS.https
+): Promise<tls.TLSSocket> {
   return new Promise((resolve, reject) => {
     // Dial the checked address, never the name: a second DNS lookup could
     // return a private address (DNS rebinding). The name goes in SNI only.
@@ -147,32 +227,66 @@ function connect(pin: Pinned, opts: tls.ConnectionOptions): Promise<tls.TLSSocke
       reject(new Error("refused: private address"));
       return;
     }
-    const socket = tls.connect({ rejectUnauthorized: false, ...opts, host: pin.addr, servername: pin.host }, () => {
-      resolve(socket);
+
+    if (protocol.implicitTls) {
+      const socket = tls.connect({ rejectUnauthorized: false, ...opts, host: pin.addr, servername: pin.host }, () => {
+        resolve(socket);
+      });
+      socket.setTimeout(TIMEOUT_MS);
+      socket.once("timeout", () => {
+        socket.destroy();
+        reject(new Error("timeout"));
+      });
+      socket.once("error", (err) => reject(err));
+      return;
+    }
+
+    const plain = new net.Socket();
+    plain.setTimeout(TIMEOUT_MS);
+    plain.connect(opts.port ?? 443, pin.addr, async () => {
+      try {
+        await runStartTls(plain, protocol);
+        const secure = tls.connect({ rejectUnauthorized: false, ...opts, host: pin.addr, servername: pin.host, socket: plain }, () => {
+          resolve(secure);
+        });
+        secure.setTimeout(TIMEOUT_MS);
+        secure.once("timeout", () => {
+          secure.destroy();
+          reject(new Error("timeout"));
+        });
+        secure.once("error", (err) => reject(err));
+      } catch (err) {
+        plain.destroy();
+        reject(err);
+      }
     });
-    socket.setTimeout(TIMEOUT_MS);
-    socket.once("timeout", () => {
-      socket.destroy();
+    plain.once("error", (err) => reject(err));
+    plain.once("timeout", () => {
+      plain.destroy();
       reject(new Error("timeout"));
     });
-    socket.once("error", (err) => reject(err));
   });
 }
 
 async function probeVersion(
   pin: Pinned,
   port: number,
-  version: "TLSv1" | "TLSv1.1" | "TLSv1.2" | "TLSv1.3"
+  version: "TLSv1" | "TLSv1.1" | "TLSv1.2" | "TLSv1.3",
+  protocol: ProtocolConfig
 ): Promise<VersionResult> {
   try {
-    const socket = await connect(pin, {
-      port,
-      minVersion: version,
-      maxVersion: version,
-      // Allow legacy ciphers so old protocol probes reflect server config
-      // rather than this client's defaults.
-      ciphers: "DEFAULT:@SECLEVEL=0",
-    });
+    const socket = await connect(
+      pin,
+      {
+        port,
+        minVersion: version,
+        maxVersion: version,
+        // Allow legacy ciphers so old protocol probes reflect server config
+        // rather than this client's defaults.
+        ciphers: "DEFAULT:@SECLEVEL=0",
+      },
+      protocol
+    );
     const proto = socket.getProtocol();
     socket.end();
     return { status: "accepted", detail: proto ?? undefined };
@@ -191,15 +305,20 @@ async function probeVersion(
 async function probeHandshake(
   pin: Pinned,
   port: number,
+  protocol: ProtocolConfig,
   groups?: string
 ): Promise<HandshakeResult> {
   try {
-    const socket = await connect(pin, {
-      port,
-      minVersion: "TLSv1.3",
-      maxVersion: "TLSv1.3",
-      ...(groups ? { ecdhCurve: groups } : {}),
-    });
+    const socket = await connect(
+      pin,
+      {
+        port,
+        minVersion: "TLSv1.3",
+        maxVersion: "TLSv1.3",
+        ...(groups ? { ecdhCurve: groups } : {}),
+      },
+      protocol
+    );
     const cipher = socket.getCipher();
     const eph = socket.getEphemeralKeyInfo?.() as { name?: string } | undefined;
     const result: HandshakeResult = {
@@ -228,10 +347,11 @@ const SIG_OIDS: Array<[string, number[]]> = [
 
 async function certInfo(
   pin: Pinned,
-  port: number
+  port: number,
+  protocol: ProtocolConfig
 ): Promise<{ sig: string; issuer: string; validTo: string }> {
   try {
-    const socket = await connect(pin, { port });
+    const socket = await connect(pin, { port }, protocol);
     const cert = socket.getPeerCertificate(true);
     socket.end();
     if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
@@ -338,15 +458,22 @@ export async function resolvePublic(
 /** The target was refused before any connection (bad name or private address). */
 export class TargetRefusedError extends Error {}
 
-/** Normalize user input ("https://Example.com:8443/path") to host and port. */
-export function parseTarget(rawTarget: string): { host: string; port: number; target: string } {
-  const cleaned = rawTarget
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .split("/")[0];
+/** Normalize user input ("https://Example.com:8443/path") to host, port and protocol. */
+export function parseTarget(rawTarget: string): {
+  host: string;
+  port: number;
+  target: string;
+  protocol: ProtocolConfig;
+} {
+  const trimmed = rawTarget.trim().toLowerCase();
+  const schemeMatch = trimmed.match(/^([a-z][a-z0-9+.-]*):\/\//);
+  const scheme = schemeMatch ? schemeMatch[1] : "https";
+  const protocol = PROTOCOLS[scheme] ?? PROTOCOLS.https;
+
+  const cleaned = trimmed.replace(/^[a-z][a-z0-9+.-]*:\/\//, "").split("/")[0];
   let host = cleaned;
-  let port = 443;
+  let port = defaultPortFor(protocol);
+
   if (cleaned.includes(":") && !cleaned.startsWith("[")) {
     const idx = cleaned.lastIndexOf(":");
     const p = cleaned.slice(idx + 1);
@@ -355,11 +482,48 @@ export function parseTarget(rawTarget: string): { host: string; port: number; ta
       port = parseInt(p, 10);
     }
   }
-  return { host, port, target: `${host}:${port}` };
+  return { host, port, target: `${host}:${port}`, protocol };
+}
+
+function defaultPortFor(protocol: ProtocolConfig): number {
+  switch (protocol.scheme) {
+    case "https":
+      return 443;
+    case "smtps":
+      return 465;
+    case "imaps":
+      return 993;
+    case "pop3s":
+      return 995;
+    case "ldaps":
+      return 636;
+    case "postgres":
+      return 5432;
+    case "smtp":
+      return 587;
+    case "imap":
+      return 143;
+    case "pop3":
+      return 110;
+    default:
+      return 443;
+  }
+}
+
+export function isAllowedPort(protocol: ProtocolConfig, port: number): boolean {
+  const allowed = ALLOWED_PORTS[protocol.scheme];
+  if (!allowed) return false;
+  return allowed.has(port);
 }
 
 export async function scan(rawTarget: string): Promise<ScanResult> {
-  const { host, port, target } = parseTarget(rawTarget);
+  const { host, port, target, protocol } = parseTarget(rawTarget);
+
+  if (!isAllowedPort(protocol, port)) {
+    throw new TargetRefusedError(
+      `Port ${port} is not in the allow list for ${protocol.scheme}.`
+    );
+  }
 
   const resolution = await resolvePublic(host);
   if (!resolution.ok || !resolution.addresses) {
@@ -369,18 +533,20 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
 
   if (isWorkersRuntime()) return radarScan(pin, port, target);
 
+  const useEdge = protocol.scheme === "https";
+
   // All probes are independent: run them in one round, not two.
   const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
-    probeVersion(pin, port, "TLSv1"),
-    probeVersion(pin, port, "TLSv1.1"),
-    probeVersion(pin, port, "TLSv1.2"),
-    probeVersion(pin, port, "TLSv1.3"),
+    probeVersion(pin, port, "TLSv1", protocol),
+    probeVersion(pin, port, "TLSv1.1", protocol),
+    probeVersion(pin, port, "TLSv1.2", protocol),
+    probeVersion(pin, port, "TLSv1.3", protocol),
 
-    probeHandshake(pin, port),
-    probeHandshake(pin, port, "X25519"),
-    probeHandshake(pin, port, "X25519MLKEM768"),
-    certInfo(pin, port),
-    detectEdge(pin, port),
+    probeHandshake(pin, port, protocol),
+    probeHandshake(pin, port, protocol, "X25519"),
+    probeHandshake(pin, port, protocol, "X25519MLKEM768"),
+    certInfo(pin, port, protocol),
+    useEdge ? detectEdge(pin, port) : Promise.resolve("unknown"),
   ]);
 
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
