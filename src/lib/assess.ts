@@ -1,6 +1,7 @@
 // Readiness classification from a ScanResult.
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
+import { classifyCipher } from "./ciphers";
 import { evaluateCompliance, type ComplianceResult } from "./compliance";
 import { scoreScan, levelFor, type BreakdownRow, type ReadinessLevel } from "./rubric";
 
@@ -81,6 +82,19 @@ function gradeScan(scan: ScanResult): GradeOnly {
     upgrade.push(
       `No hybrid post-quantum key exchange (X25519MLKEM768) was negotiated. Turn it on at ${where}.`
     );
+  }
+
+  if (scan.ciphers) {
+    const all = [...scan.ciphers.tls13, ...scan.ciphers.tls12];
+    const by = (c: string) => all.filter((n) => classifyCipher(n) === c);
+    if (by("weak").length) drop.push(`Weak cipher suites are accepted: ${by("weak").join(", ")}. Turn them off.`);
+    if (by("cbc").length) upgrade.push(`Non-AEAD (CBC) cipher suites are accepted: ${by("cbc").join(", ")}. Prefer AES-GCM or ChaCha20-Poly1305.`);
+    if (by("no-forward-secrecy").length) upgrade.push(`Cipher suites without forward secrecy are accepted: ${by("no-forward-secrecy").join(", ")}. Prefer ECDHE.`);
+    if (scan.ciphers.tls13.length && !scan.ciphers.tls13.includes("TLS_AES_256_GCM_SHA384")) {
+      later.push("TLS_AES_256_GCM_SHA384 is not accepted. CNSA 2.0 requires AES-256, and AES-128 has a smaller margin against Grover's algorithm.");
+    }
+    if (all.length && !by("weak").length) fine.push(`No weak cipher suites among those probed (${all.length} accepted).`);
+    later.push("3DES, RC4 and export suites could not be probed: this scanner's OpenSSL does not offer them.");
   }
 
   if (scan.perAddress && scan.perAddress.length > 1) {
