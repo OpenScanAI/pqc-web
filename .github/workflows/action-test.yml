@@ -1,0 +1,21 @@
+name: Test PQCScanX GitHub Action
+
+on:
+  push:
+    branches: [main]
+    paths: ["action/**", ".github/workflows/action-test.yml"]
+  pull_request:
+    paths: ["action/**", ".github/workflows/action-test.yml"]
+
+jobs:
+  action-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan a known-good host
+        uses: ./action
+        with:
+          hosts: cloudflare.com
+          min-score: "60"
+          api-url: https://pq.openscan.ai
