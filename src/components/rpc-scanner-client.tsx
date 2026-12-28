@@ -131,7 +131,7 @@ export default function RpcScannerClient() {
   function downloadPdf() {
     if (!result?.assessment) return;
     // The PDF builder reads the flat TLS fields; RPC results nest them under `tls`.
-    const data = { ...result.tls, id: result.id, target: result.target, scannedAt: result.scannedAt, assessment: result.assessment } as unknown as ReportData;
+    const data = { ...result.tls, rpc: true, id: result.id, target: result.target, scannedAt: result.scannedAt, assessment: result.assessment } as unknown as ReportData;
     const url = URL.createObjectURL(buildPdf(data));
     const link = document.createElement("a");
     link.href = url;

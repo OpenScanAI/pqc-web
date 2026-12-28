@@ -19,4 +19,27 @@ describe("buildPdf for an RPC report", () => {
     const text = Buffer.from(await blob.arrayBuffer()).toString("latin1");
     expect(text.startsWith("%PDF")).toBe(true);
   });
+
+  const rpcData = (over: Record<string, unknown> = {}) => ({
+    id: "abc", target: "node.example:8443#55dc1661", scannedAt: "2026-01-01T00:00:00Z", rpc: true,
+    assessment: {
+      grade: "B", score: 89, label: "Partially Ready", summary: "s", drop: [], upgrade: [], later: [], fine: [],
+    }, ...over,
+  }) as unknown as ReportData;
+  const pdfText = async (d: ReportData) => Buffer.from(await buildPdf(d).arrayBuffer()).toString("latin1");
+
+  it("does not show the internal path-hash suffix in the title", async () => {
+    const t = await pdfText(rpcData());
+    expect(t).toContain("node.example:8443");
+    expect(t).not.toContain("#55dc1661");
+  });
+
+  it("uses RPC wording and explains the chain-layer cap on RPC reports only", async () => {
+    const rpc = await pdfText(rpcData());
+    expect(rpc).not.toContain("public HTTPS handshake only");
+    expect(rpc).toContain("held at B");
+    const tls = await pdfText(rpcData({ rpc: false }));
+    expect(tls).toContain("public HTTPS handshake only");
+    expect(tls).not.toContain("held at B");
+  });
 });

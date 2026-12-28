@@ -30,6 +30,8 @@ function probeText(p: { ok: boolean; measured?: boolean } | undefined, name: str
 export interface ReportData {
   id?: string;
   target?: string;
+  /** RPC reports: changes the scope wording and criteria text. */
+  rpc?: boolean;
   scannedAt?: string;
   versions?: Record<string, { status: string; detail?: string }>;
   handshake?: { ok: boolean; protocol?: string; cipher?: string; group?: string };
@@ -128,7 +130,7 @@ export function buildPdf(data: ReportData): Blob {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
   doc.setTextColor(...INK);
-  doc.text(String(data.target ?? "unknown"), margin, y);
+  doc.text(String(data.target ?? "unknown").replace(/#[0-9a-f]{8}$/, ""), margin, y);
   y += 7;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -368,6 +370,7 @@ export function buildPdf(data: ReportData): Blob {
     "B - Partially Ready: modern TLS 1.3 in place, but hybrid key exchange missing or legacy protocols still accepted.",
     "C - Not PQC Ready: classical-only posture or legacy protocol acceptance requiring migration work.",
     "UNKNOWN: the endpoint could not be resolved or did not respond to probes.",
+    ...(data.rpc ? ["Cap: an A is held at B when the chain layer is classical or unusual, or the endpoint returns JSON-RPC errors. A B can therefore come from the cap even with ready transport."] : []),
   ];
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -391,7 +394,7 @@ export function buildPdf(data: ReportData): Blob {
   doc.setFontSize(8);
   doc.setTextColor(...BODY);
   const scopeLines = doc.splitTextToSize(
-    "This assessment covers the public HTTPS handshake only. Hybrid key exchange on the public edge is one layer of PQC readiness - it does not make a domain completely quantum-safe. Certificates, internal services, VPNs, SSH and stored data require separate evaluation.",
+    (data.rpc ? "This assessment covers the endpoint's HTTPS transport plus public chain-layer evidence (signatures in sampled transactions). " : "This assessment covers the public HTTPS handshake only. ") + `Hybrid key exchange on the public edge is one layer of PQC readiness - it does not make a domain completely quantum-safe. Certificates, internal services, VPNs, SSH and stored data require separate evaluation.`,
     width - 8
   );
   doc.text(scopeLines, margin + 4, y + 8);
@@ -404,7 +407,7 @@ export function buildPdf(data: ReportData): Blob {
     doc.setFontSize(8);
     doc.setTextColor(150, 150, 158);
     doc.text(
-      `PQCScanX - public HTTPS handshake only. Page ${page} of ${total}`,
+      `PQCScanX - ${data.rpc ? "RPC endpoint assessment" : "public HTTPS handshake only"}. Page ${page} of ${total}`,
       pageW / 2,
       290,
       { align: "center" }

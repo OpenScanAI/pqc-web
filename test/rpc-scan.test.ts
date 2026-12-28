@@ -314,6 +314,18 @@ describe("per-address consistency (#15)", () => {
     expect(a.upgrade.join(" ")).toMatch(/disagree.*1\.1\.1\.1.*2\.2\.2\.2/);
     expect(assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: [mixed[0], { ...mixed[0], ip: "3.3.3.3" }] })).upgrade.join(" ")).not.toMatch(/disagree/);
   });
+
+  it("treats an unreachable address as not measured, not lagging", async () => {
+    const { assess } = await import("@/lib/assess");
+    const pq = { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" };
+    const addrs = [
+      { ip: "1.1.1.1", tls13: true, pq: true, group: "X25519MLKEM768", reachable: true },
+      { ip: "2001:db8::1", tls13: false, pq: false, reachable: false },
+    ];
+    const a = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: addrs }));
+    expect(a.upgrade.join(" ")).not.toMatch(/lagging|disagree|TLS 1\.3 is missing/);
+    expect(a.later.join(" ")).toMatch(/2001:db8::1.*not measured/);
+  });
 });
 
 describe("mergeProbe (#3)", () => {

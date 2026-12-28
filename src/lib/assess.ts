@@ -107,14 +107,18 @@ function gradeScan(scan: ScanResult): GradeOnly {
   }
 
   if (scan.perAddress && scan.perAddress.length > 1) {
-    const pqIps = scan.perAddress.filter((a) => a.pq).map((a) => a.ip);
-    const no13 = scan.perAddress.filter((a) => !a.tls13).map((a) => a.ip);
-    if (pqIps.length > 0 && pqIps.length < scan.perAddress.length) {
+    // Unreachable addresses (e.g. IPv6 with no route) were not measured: never call them lagging.
+    const measured = scan.perAddress.filter((a) => a.reachable !== false);
+    const unreachable = scan.perAddress.filter((a) => a.reachable === false).map((a) => a.ip);
+    if (unreachable.length) later.push(`Could not connect to ${unreachable.join(", ")} from the scanner, so those addresses were not measured.`);
+    const pqIps = measured.filter((a) => a.pq).map((a) => a.ip);
+    const no13 = measured.filter((a) => !a.tls13).map((a) => a.ip);
+    if (pqIps.length > 0 && pqIps.length < measured.length) {
       upgrade.push(
-        `Addresses disagree on post-quantum key exchange. Hybrid works on ${pqIps.join(", ")} but not on ${scan.perAddress.filter((a) => !a.pq).map((a) => a.ip).join(", ")}. Update the lagging nodes.`
+        `Addresses disagree on post-quantum key exchange. Hybrid works on ${pqIps.join(", ")} but not on ${measured.filter((a) => !a.pq).map((a) => a.ip).join(", ")}. Update the lagging nodes.`
       );
     }
-    if (no13.length > 0 && no13.length < scan.perAddress.length) {
+    if (no13.length > 0 && no13.length < measured.length) {
       upgrade.push(`TLS 1.3 is missing on ${no13.join(", ")} but present on other addresses.`);
     }
     if (scan.addressesCapped) later.push("More than 8 addresses resolved; only the first 8 were probed.");

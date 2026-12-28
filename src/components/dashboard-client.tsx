@@ -38,7 +38,7 @@ interface ScanResponse {
   groups?: Record<string, boolean>;
   ciphers?: { tls12: string[]; tls13: string[] };
   changes?: Array<{ path: string; before: string; after: string; kind: string }>;
-  perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string }>;
+  perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string; reachable?: boolean }>;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -283,7 +283,7 @@ export default function DashboardClient() {
                   {result.perAddress.map((r) => (
                     <tr key={r.ip} className="border-t border-[var(--border)]">
                       <td className="py-2 font-mono">{r.ip}</td>
-                      <td className="py-2 text-right">{r.tls13 ? "TLS 1.3" : "no TLS 1.3"} · {r.pq ? "hybrid PQ" : "classical"}{r.group ? ` (${r.group})` : ""}</td>
+                      <td className="py-2 text-right">{r.reachable === false ? "unreachable, not measured" : `${r.tls13 ? "TLS 1.3" : "no TLS 1.3"} · ${r.pq ? "hybrid PQ" : "classical"}${r.group ? ` (${r.group})` : ""}`}</td>
                     </tr>
                   ))}
                 </tbody>
