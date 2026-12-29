@@ -405,6 +405,15 @@ export default function DashboardClient() {
 
           <div className="flex flex-wrap items-center justify-end gap-4">
             {result.id && (
+              <button
+                type="button"
+                className="text-sm underline"
+                onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/reports/${result.id}`)}
+              >
+                Copy report link
+              </button>
+            )}
+            {result.id && (
               <span className="text-sm text-[var(--text-muted)]">
                 Export:{" "}
                 {(["json", "sarif", "csv", "html", "cbom"] as const).map((f, i) => (
