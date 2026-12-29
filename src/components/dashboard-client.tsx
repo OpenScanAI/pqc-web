@@ -403,7 +403,18 @@ export default function DashboardClient() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            {result.id && (
+              <span className="text-sm text-[var(--text-muted)]">
+                Export:{" "}
+                {(["json", "sarif", "csv", "html", "cbom"] as const).map((f, i) => (
+                  <span key={f}>
+                    {i > 0 && " · "}
+                    <a className="underline" href={`/api/history/${result.id}?format=${f}`}>{f.toUpperCase()}</a>
+                  </span>
+                ))}
+              </span>
+            )}
             <button
               type="button"
               onClick={downloadPdf}
