@@ -4,6 +4,8 @@ import { getCached, putCached } from "@/lib/scan-cache";
 import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
 import { diffStored, type StoredPayload } from "@/lib/diff";
+import { closeFixedForScan } from "@/lib/tracking";
+import { findingCodes } from "@/lib/remediation";
 import { saveScan, listScans, type StoredScan } from "@/lib/history";
 
 export const maxDuration = 60;
@@ -92,6 +94,8 @@ export async function POST(request: Request) {
     const stored = await listScans(result.target).catch(() => [] as StoredScan[]);
     const previous = stored[0];
     await saveScan(entry).catch(() => undefined);
+    // Close tracked items whose finding is gone. Only when the TLS probe measured something.
+    if (result.versions) await closeFixedForScan(result.target, findingCodes(result), entry.id).catch(() => undefined);
 
     const changes = previous?.data ? diffStored(previous.data as StoredPayload, payload) : [];
     const response = {
