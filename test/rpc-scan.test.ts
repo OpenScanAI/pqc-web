@@ -220,3 +220,15 @@ describe("rpcTarget", () => {
     expect(a).not.toContain("key-a");
   });
 });
+
+describe("JSON-RPC errors", () => {
+  it("surfaces a rate limit as degraded, and -32601 as unsupported", async () => {
+    const { toRpcError, describeRpcError } = await import("@/lib/rpc-detect");
+    const rl = toRpcError("eth_blockNumber", { error: { code: -32005, message: "limit", data: "Rate Limit" } })!;
+    expect(rl.unsupported).toBe(false);
+    expect(describeRpcError(rl)).toMatch(/degraded: eth_blockNumber returned -32005.*Rate Limit/);
+    const nf = toRpcError("eth_foo", { error: { code: -32601, message: "not found" } })!;
+    expect(describeRpcError(nf)).toContain("not supported");
+    expect(toRpcError("x", { result: "0x1" })).toBeUndefined();
+  });
+});

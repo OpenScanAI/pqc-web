@@ -5,7 +5,7 @@
 // stated as a limitation.
 import { assess, type Assessment } from "./assess";
 import type { ScanResult } from "./scan";
-import type { RpcIdentity } from "./rpc-detect";
+import { describeRpcError, type RpcIdentity } from "./rpc-detect";
 import type { HeaderFinding } from "./rpc-headers";
 import type { CertAnalysis } from "./cert";
 import type { StandardFinding } from "./pqc-standards";
@@ -43,6 +43,16 @@ export function assessRpc(input: {
     limitations.push("The endpoint demands authentication; RPC methods were not probed.");
   } else {
     limitations.push("No JSON-RPC family (EVM, Solana, Substrate) answered; identity could not be confirmed.");
+  }
+
+  // JSON-RPC errors (rate limit, auth, upstream failure) are findings, not silence.
+  const seen = new Set<string>();
+  for (const e of [...(rpc.rpcErrors ?? []), ...(chainLayer?.rpcErrors ?? [])]) {
+    const line = describeRpcError(e);
+    if (!seen.has(line)) {
+      seen.add(line);
+      (e.unsupported ? limitations : evidenceLines).push(line);
+    }
   }
 
   // Transport evidence comes from the base assessment lists; copy the

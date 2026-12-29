@@ -4,7 +4,7 @@
 // a post-quantum signature (kilobytes) cannot fit into 32-byte r/s
 // fields — but absence of PQ in a sample is reported as "not observed",
 // never as proof that a chain is classical everywhere.
-import { rpcPost } from "./rpc-detect";
+import { rpcPost, toRpcError, describeRpcError, type JsonRpcReply, type RpcMethodError } from "./rpc-detect";
 import type { Pinned } from "./scan";
 
 const BLOCK_WINDOW = 24;
@@ -36,6 +36,8 @@ export interface ChainLayerResult {
   blockCadenceSec?: number;
   evidence: string[];
   caveat?: string;
+  /** JSON-RPC errors hit while sampling (rate limit, auth, upstream failure). */
+  rpcErrors?: RpcMethodError[];
 }
 
 interface EvmTx {
@@ -113,11 +115,21 @@ export function classifyTxSignature(tx: EvmTx, chainId?: number): TxSignatureFin
   return { hash, scheme: "unusual", detail: `unrecognized type 0x${type.toString(16)} signature layout` };
 }
 
-async function rpcCall<T>(pin: Pinned, port: number, path: string, method: string, params: unknown[]): Promise<T | null> {
+/** Result of one call; errors are collected into `errors` instead of being dropped. */
+async function rpcCall<T>(
+  pin: Pinned,
+  port: number,
+  path: string,
+  method: string,
+  params: unknown[],
+  errors: RpcMethodError[]
+): Promise<T | null> {
   const res = await rpcPost(pin, port, path, { jsonrpc: "2.0", id: 1, method, params });
   try {
-    const parsed = JSON.parse(res.body) as { result?: T };
-    return parsed.result ?? null;
+    const parsed = JSON.parse(res.body) as JsonRpcReply;
+    const err = toRpcError(method, parsed);
+    if (err) errors.push(err);
+    return (parsed.result as T | undefined) ?? null;
   } catch {
     return null;
   }
@@ -129,6 +141,7 @@ export async function inspectChainLayer(
   path: string,
   chainId?: number
 ): Promise<ChainLayerResult> {
+  const errors: RpcMethodError[] = [];
   const empty = (caveat: string): ChainLayerResult => ({
     verdict: "not-measured",
     findings: [],
@@ -136,10 +149,11 @@ export async function inspectChainLayer(
     sampleBlocks: 0,
     signers: [],
     evidence: [],
-    caveat,
+    caveat: errors.length ? `${caveat} ${errors.map(describeRpcError).join("; ")}.` : caveat,
+    rpcErrors: errors,
   });
 
-  const latestHex = await rpcCall<string>(pin, port, path, "eth_blockNumber", []);
+  const latestHex = await rpcCall<string>(pin, port, path, "eth_blockNumber", [], errors);
   const latest = hexToInt(latestHex);
   if (latest === undefined) return empty("Node did not report a block number.");
 
@@ -151,15 +165,24 @@ export async function inspectChainLayer(
     params: [`0x${(latest - i).toString(16)}`],
   }));
   const countsRes = await rpcPost(pin, port, path, countPayload);
-  let counts: Array<{ id?: number; result?: string }> = [];
+  let counts: Array<{ id?: number; result?: string; error?: JsonRpcReply["error"] }> = [];
   try {
     const parsed = JSON.parse(countsRes.body) as unknown;
     if (Array.isArray(parsed)) counts = parsed;
+    else {
+      const e = toRpcError("eth_getBlockTransactionCountByNumber", parsed as JsonRpcReply);
+      if (e) errors.push(e);
+    }
   } catch {
     // fall through
   }
   if (counts.length === 0) return empty("Block transaction counts could not be read.");
 
+  const batchErr = counts.find((c) => c.error);
+  if (batchErr) {
+    const e = toRpcError("eth_getBlockTransactionCountByNumber", batchErr);
+    if (e) errors.push(e);
+  }
   const countByBlock = new Map<number, number>();
   for (const c of counts) {
     if (typeof c.id === "number") countByBlock.set(latest - (c.id - 1), hexToInt(c.result) ?? 0);
@@ -173,7 +196,7 @@ export async function inspectChainLayer(
   if (fullest) blocksToFetch.add(fullest[0]);
   const blocks: EvmBlock[] = [];
   for (const n of blocksToFetch) {
-    const b = await rpcCall<EvmBlock>(pin, port, path, "eth_getBlockByNumber", [`0x${n.toString(16)}`, true]);
+    const b = await rpcCall<EvmBlock>(pin, port, path, "eth_getBlockByNumber", [`0x${n.toString(16)}`, true], errors);
     if (b?.number) blocks.push(b);
   }
 
@@ -195,13 +218,14 @@ export async function inspectChainLayer(
       latestBlock: latest,
       latestBlockAgeSec,
       blockCadenceSec,
+      rpcErrors: errors,
       evidence: [`Last ${BLOCK_WINDOW} blocks contained no transactions to inspect.`],
       caveat: "No transactions in the sampled window; the signature scheme cannot be observed from empty blocks.",
     };
   }
 
   const fullBlock = blocks.find((b) => hexToInt(b.number) === fullest[0])
-    ?? (await rpcCall<EvmBlock>(pin, port, path, "eth_getBlockByNumber", [`0x${fullest[0].toString(16)}`, true]));
+    ?? (await rpcCall<EvmBlock>(pin, port, path, "eth_getBlockByNumber", [`0x${fullest[0].toString(16)}`, true], errors));
   const txs = (fullBlock?.transactions ?? []).slice(0, TX_SAMPLE_CAP);
   const findings = txs.map((tx) => classifyTxSignature(tx, chainId));
   const signers = [...new Set(txs.map((t) => t.from?.toLowerCase()).filter((x): x is string => Boolean(x)))];
@@ -232,6 +256,7 @@ export async function inspectChainLayer(
     latestBlockAgeSec,
     blockCadenceSec,
     evidence,
+    rpcErrors: errors,
     caveat:
       "Sampling is not exhaustive: post-quantum signing could live in specific contracts, precompiles, or consensus data outside the sampled transactions.",
   };
