@@ -16,6 +16,11 @@ export interface CertAnalysis {
   compositeSignature?: boolean;
   publicKeyAlgorithm: string;
   publicKeyDetail?: string;
+  /** Key size in bits (RSA modulus, EC curve or 256 for Ed25519). */
+  keyBits?: number;
+  /** Chain validated against Node's bundled trust store; undefined when the check was inconclusive. */
+  chainTrusted?: boolean;
+  chainError?: string;
   issuer: string;
   subject: string;
   subjectAltNames?: string;
@@ -134,9 +139,32 @@ function connectPinned(pin: Pinned, port: number): Promise<tls.TLSSocket> {
   });
 }
 
+const CURVE_BITS: Record<string, number> = { prime256v1: 256, secp256r1: 256, secp384r1: 384, secp521r1: 521 };
+
+/** Second connect with verification on: reports why the chain would be rejected. */
+function checkTrust(pin: Pinned, port: number): Promise<{ trusted?: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    if (ipaddr.isPrivate(pin.addr)) return resolve({});
+    const socket = tls.connect({ rejectUnauthorized: true, host: pin.addr, servername: pin.host, port }, () => {
+      socket.end();
+      resolve({ trusted: true });
+    });
+    socket.setTimeout(TIMEOUT_MS);
+    socket.once("timeout", () => {
+      socket.destroy();
+      resolve({});
+    });
+    socket.once("error", (err: NodeJS.ErrnoException) => {
+      const code = err.code ?? err.message;
+      // Only verification failures say anything about trust; network errors do not.
+      resolve(/CERT|SELF_SIGNED|UNABLE_TO|HOSTNAME|DEPTH_ZERO|ERR_TLS_CERT/i.test(code) ? { trusted: false, error: code } : {});
+    });
+  });
+}
+
 export async function analyzeCert(pin: Pinned, port: number): Promise<CertAnalysis | null> {
   try {
-    const socket = await connectPinned(pin, port);
+    const [socket, trust] = await Promise.all([connectPinned(pin, port), checkTrust(pin, port)]);
     const cert = socket.getPeerCertificate(true);
     socket.end();
     if (!cert?.raw) return null;
@@ -146,6 +174,7 @@ export async function analyzeCert(pin: Pinned, port: number): Promise<CertAnalys
 
     let publicKeyAlgorithm = "";
     let publicKeyDetail: string | undefined;
+    let keyBits: number | undefined;
     let subject = "";
     let subjectAltNames: string | undefined;
     let validFrom = cert.valid_from ?? "";
@@ -157,8 +186,13 @@ export async function analyzeCert(pin: Pinned, port: number): Promise<CertAnalys
       const key = x509.publicKey;
       publicKeyAlgorithm = key.asymmetricKeyType ?? "";
       const details = key.asymmetricKeyDetails as { modulusLength?: number; namedCurve?: string } | undefined;
-      if (details?.modulusLength) publicKeyDetail = `${details.modulusLength}-bit`;
-      else if (details?.namedCurve) publicKeyDetail = details.namedCurve;
+      if (details?.modulusLength) {
+        publicKeyDetail = `${details.modulusLength}-bit`;
+        keyBits = details.modulusLength;
+      } else if (details?.namedCurve) {
+        publicKeyDetail = details.namedCurve;
+        keyBits = CURVE_BITS[details.namedCurve];
+      } else if (publicKeyAlgorithm === "ed25519") keyBits = 256;
       subject = x509.subject.replace(/\n/g, ", ");
       subjectAltNames = x509.subjectAltName;
       validFrom = x509.validFrom;
@@ -196,6 +230,9 @@ export async function analyzeCert(pin: Pinned, port: number): Promise<CertAnalys
       compositeSignature: sig.composite,
       publicKeyAlgorithm,
       publicKeyDetail,
+      keyBits,
+      chainTrusted: trust.trusted,
+      chainError: trust.error,
       issuer,
       subject,
       subjectAltNames,

@@ -4,7 +4,7 @@ import tls from "node:tls";
 import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
-import { detectSignature } from "./cert";
+import { analyzeCert, type CertAnalysis } from "./cert";
 
 export interface VersionResult {
   status: "accepted" | "rejected" | "unreachable" | "unclear" | "unmeasured";
@@ -27,6 +27,8 @@ export interface ScanResult {
   classicalOnly: HandshakeResult;
   hybridOnly: HandshakeResult;
   certSig: string;
+  /** Parsed leaf certificate (key, chain trust, expiry); absent when not measured. */
+  cert?: CertAnalysis | null;
   issuer: string;
   validTo: string;
   edge: string;
@@ -221,26 +223,9 @@ async function probeHandshake(
   }
 }
 
-async function certInfo(
-  pin: Pinned,
-  port: number
-): Promise<{ sig: string; issuer: string; validTo: string }> {
-  try {
-    const socket = await connect(pin, { port });
-    const cert = socket.getPeerCertificate(true);
-    socket.end();
-    if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
-    const sig = detectSignature(cert.raw as Buffer).name;
-    const issuer =
-      cert.issuer && typeof cert.issuer === "object"
-        ? ((cert.issuer as Record<string, string>).O ??
-           (cert.issuer as Record<string, string>).CN ??
-           "")
-        : "";
-    return { sig, issuer, validTo: cert.valid_to ?? "" };
-  } catch {
-    return { sig: "", issuer: "", validTo: "" };
-  }
+async function certInfo(pin: Pinned, port: number): Promise<{ sig: string; issuer: string; validTo: string; cert: CertAnalysis | null }> {
+  const cert = await analyzeCert(pin, port);
+  return { sig: cert?.signatureAlgorithm ?? "", issuer: cert?.issuer ?? "", validTo: cert?.validTo ?? "", cert };
 }
 
 function headPinned(pin: Pinned, port: number): Promise<Headers> {
@@ -411,6 +396,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     classicalOnly,
     hybridOnly,
     certSig: cert.sig,
+    cert: cert.cert,
     issuer: cert.issuer,
     validTo: cert.validTo,
     edge: edgeInfo.edge,

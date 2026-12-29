@@ -277,3 +277,14 @@ describe("edgeFromHeaders", () => {
     expect(edgeFromHeaders(new Headers({ "x-amz-cf-id": "x" })).edge).toBe("CloudFront");
   });
 });
+
+describe("certificate findings in assess (#12)", () => {
+  it("flags expired, untrusted and weak-key certificates", async () => {
+    const { assess } = await import("@/lib/assess");
+    const a = assess(tlsResult({ cert: cert({ daysToExpiry: -3, chainTrusted: false, chainError: "CERT_HAS_EXPIRED", publicKeyAlgorithm: "rsa", keyBits: 1024 }) }));
+    expect(a.drop.join(" ")).toMatch(/expired/);
+    expect(a.drop.join(" ")).toMatch(/weak.*1024/);
+    expect(a.upgrade.join(" ")).toMatch(/not trusted.*CERT_HAS_EXPIRED/);
+    expect(assess(tlsResult({ cert: cert({ daysToExpiry: 10 }) })).upgrade.join(" ")).toMatch(/expires in 10/);
+  });
+});
