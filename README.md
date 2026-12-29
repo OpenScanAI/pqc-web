@@ -43,3 +43,13 @@ Merges to `main` are built and deployed by Cloudflare Workers Builds (`npm run c
 ## Roadmap
 
 Feature gaps found by comparing with other scanners are tracked as issues labelled [`gap-audit`](https://github.com/OpenScanAI/pqc-web/issues?q=label%3Agap-audit).
+
+## Scan history on Cloudflare (D1)
+
+History uses a D1 database when a binding named `DB` exists on the Worker, and a JSON file under `.scan-history/` otherwise (local `next dev`).
+
+```bash
+npx wrangler d1 create pqcscanx-history          # note the database_id
+# add to wrangler.jsonc: "d1_databases": [{ "binding": "DB", "database_name": "pqcscanx-history", "database_id": "<id>" }]
+npx wrangler d1 migrations apply pqcscanx-history --remote   # needs "migrations_dir": "migrations" (the default)
+```
