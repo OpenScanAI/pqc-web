@@ -3,7 +3,7 @@ import { evmChainLabel, EVM_CHAINS } from "@/lib/rpc-detect";
 import { analyzeHeaders } from "@/lib/rpc-headers";
 import { evaluateStandards } from "@/lib/pqc-standards";
 import { assessRpc } from "@/lib/rpc-assess";
-import { validateRpcUrl } from "@/lib/rpc-scan";
+import { validateRpcUrl, redactRpcUrl, rpcTarget } from "@/lib/rpc-scan";
 import type { ScanResult } from "@/lib/scan";
 import type { CertAnalysis } from "@/lib/cert";
 import type { RpcIdentity } from "@/lib/rpc-detect";
@@ -201,5 +201,165 @@ describe("assessRpc", () => {
       standards: [],
     });
     expect(a.limitations.some((l) => l.includes("No JSON-RPC family"))).toBe(true);
+  });
+});
+
+describe("redactRpcUrl", () => {
+  it("strips path and query so API keys never reach storage", () => {
+    expect(redactRpcUrl("https://host.example/v3/SECRETKEY")).toBe("https://host.example/…");
+    expect(redactRpcUrl("https://host.example:8545/?apikey=SECRET")).toBe("https://host.example:8545/…");
+    expect(redactRpcUrl("https://host.example")).toBe("https://host.example");
+  });
+});
+
+describe("rpcTarget", () => {
+  it("separates paths on the same host for cache and history", () => {
+    expect(rpcTarget("h.example", 443, "/")).toBe("h.example:443");
+    const a = rpcTarget("h.example", 443, "/v1/key-a");
+    expect(a).not.toBe(rpcTarget("h.example", 443, "/v1/key-b"));
+    expect(a).not.toContain("key-a");
+  });
+});
+
+describe("JSON-RPC errors", () => {
+  it("surfaces a rate limit as degraded, and -32601 as unsupported", async () => {
+    const { toRpcError, describeRpcError } = await import("@/lib/rpc-detect");
+    const rl = toRpcError("eth_blockNumber", { error: { code: -32005, message: "limit", data: "Rate Limit" } })!;
+    expect(rl.unsupported).toBe(false);
+    expect(describeRpcError(rl)).toMatch(/degraded: eth_blockNumber returned -32005.*Rate Limit/);
+    const nf = toRpcError("eth_foo", { error: { code: -32601, message: "not found" } })!;
+    expect(describeRpcError(nf)).toContain("not supported");
+    expect(toRpcError("x", { result: "0x1" })).toBeUndefined();
+  });
+});
+
+describe("assessRpc liveness and chain-layer gates (#81)", () => {
+  const pqTls = () => tlsResult({ handshake: { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" } });
+  const run = (rpc: RpcIdentity, chain?: Parameters<typeof assessRpc>[0]["chainLayer"]) =>
+    assessRpc({ tlsScan: pqTls(), rpc, chainLayer: chain, headers: [], cert: cert(), standards: [] });
+  const chain = (verdict: "classical" | "not-measured") => ({
+    verdict, findings: [], sampleTxs: 0, sampleBlocks: 0, signers: [], evidence: [],
+  });
+
+  it("gives UNKNOWN, not B, to an endpoint that is not serving JSON-RPC", () => {
+    const a = run(rpcId({ family: "unknown", notes: ["No JSON-RPC family answered (last HTTP status 502)."] }));
+    expect(a.grade).toBe("UNKNOWN");
+    expect(a.score).toBe(0);
+  });
+  it("caps A at B when the chain layer is classical", () => {
+    expect(run(rpcId(), chain("not-measured")).grade).toBe("A");
+    expect(run(rpcId(), chain("classical")).grade).toBe("B");
+  });
+  it("caps A at B when the endpoint returns JSON-RPC errors", () => {
+    const rpc = rpcId({ rpcErrors: [{ method: "eth_blockNumber", code: -32005, message: "Rate Limit", unsupported: false }] });
+    expect(run(rpc, chain("not-measured")).grade).toBe("B");
+  });
+});
+
+describe("rubric on RPC caps", () => {
+  it("capped breakdown still sums to the score", () => {
+    const a = assessRpc({
+      tlsScan: tlsResult({ handshake: { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" } }),
+      rpc: rpcId(), headers: [], cert: cert(), standards: [],
+      chainLayer: { verdict: "classical", findings: [], sampleTxs: 0, sampleBlocks: 0, signers: [], evidence: [] },
+    });
+    expect(a.grade).toBe("B");
+    expect(a.breakdown.reduce((n, r) => n + r.points, 0)).toBe(a.score);
+  });
+});
+
+describe("edgeFromHeaders", () => {
+  it("does not call nginx or an ELB a CDN edge, but keeps the Server header as a fact", async () => {
+    const { edgeFromHeaders } = await import("@/lib/scan");
+    expect(edgeFromHeaders(new Headers({ server: "nginx/1.24.0 (Ubuntu)" }))).toEqual({ edge: "unknown", server: "nginx/1.24.0 (Ubuntu)" });
+    expect(edgeFromHeaders(new Headers({ server: "awselb/2.0" })).edge).toBe("unknown");
+    expect(edgeFromHeaders(new Headers({ "cf-ray": "abc-LHR" })).edge).toBe("Cloudflare");
+    expect(edgeFromHeaders(new Headers({ "x-amz-cf-id": "x" })).edge).toBe("CloudFront");
+  });
+});
+
+describe("certificate findings in assess (#12)", () => {
+  it("flags expired, untrusted and weak-key certificates", async () => {
+    const { assess } = await import("@/lib/assess");
+    const a = assess(tlsResult({ cert: cert({ daysToExpiry: -3, chainTrusted: false, chainError: "CERT_HAS_EXPIRED", publicKeyAlgorithm: "rsa", keyBits: 1024 }) }));
+    expect(a.drop.join(" ")).toMatch(/expired/);
+    expect(a.drop.join(" ")).toMatch(/weak.*1024/);
+    expect(a.upgrade.join(" ")).toMatch(/not trusted.*CERT_HAS_EXPIRED/);
+    expect(assess(tlsResult({ cert: cert({ daysToExpiry: 10 }) })).upgrade.join(" ")).toMatch(/expires in 10/);
+  });
+});
+
+describe("group findings in assess (#5)", () => {
+  it("lists accepted groups and notes the CNSA 2.0 gap without ML-KEM-1024", async () => {
+    const { assess } = await import("@/lib/assess");
+    const pq = { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" };
+    const g = { X25519: true, X25519MLKEM768: true, MLKEM1024: false, SecP384r1MLKEM1024: false };
+    const a = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, groups: g }));
+    expect(a.fine.join(" ")).toContain("X25519MLKEM768");
+    expect(a.later.join(" ")).toMatch(/CNSA 2.0/);
+    const b = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, groups: { ...g, MLKEM1024: true } }));
+    expect(b.later.join(" ")).not.toMatch(/CNSA 2.0/);
+  });
+});
+
+describe("per-address consistency (#15)", () => {
+  it("warns when one address lacks hybrid PQ", async () => {
+    const { assess } = await import("@/lib/assess");
+    const pq = { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" };
+    const mixed = [
+      { ip: "1.1.1.1", tls13: true, pq: true, group: "X25519MLKEM768" },
+      { ip: "2.2.2.2", tls13: true, pq: false, group: "X25519" },
+    ];
+    const a = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: mixed }));
+    expect(a.upgrade.join(" ")).toMatch(/disagree.*1\.1\.1\.1.*2\.2\.2\.2/);
+    expect(assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: [mixed[0], { ...mixed[0], ip: "3.3.3.3" }] })).upgrade.join(" ")).not.toMatch(/disagree/);
+  });
+
+  it("treats an unreachable address as not measured, not lagging", async () => {
+    const { assess } = await import("@/lib/assess");
+    const pq = { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" };
+    const addrs = [
+      { ip: "1.1.1.1", tls13: true, pq: true, group: "X25519MLKEM768", reachable: true },
+      { ip: "2001:db8::1", tls13: false, pq: false, reachable: false },
+    ];
+    const a = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: addrs }));
+    expect(a.upgrade.join(" ")).not.toMatch(/lagging|disagree|TLS 1\.3 is missing/);
+    expect(a.later.join(" ")).toMatch(/2001:db8::1.*not measured/);
+  });
+});
+
+describe("mergeProbe (#3)", () => {
+  it("keeps the probe result and notes a Radar disagreement", async () => {
+    const { mergeProbe } = await import("@/lib/scan");
+    const probe = tlsResult({ hybridOnly: { ok: true }, handshake: { ok: true, group: "X25519MLKEM768" } });
+    const radar = tlsResult({ source: "radar", hybridOnly: { ok: false }, handshake: { ok: true, group: "X25519" } });
+    const m = mergeProbe(probe, radar);
+    expect(m.source).toBe("tls-probe");
+    expect(m.limitations?.join(" ")).toMatch(/disagree/);
+    expect(mergeProbe(probe, probe).limitations).toEqual([]);
+  });
+});
+
+describe("HSTS and HTTP/3 (#26)", () => {
+  it("parses HSTS and Alt-Svc", async () => {
+    const { parseHsts, advertisesHttp3 } = await import("@/lib/scan");
+    expect(parseHsts("max-age=31536000; includeSubDomains; preload")).toEqual({ maxAge: 31536000, includeSubDomains: true, preload: true });
+    expect(parseHsts('max-age="600"')).toEqual({ maxAge: 600, includeSubDomains: false, preload: false });
+    expect(parseHsts("includeSubDomains")).toBeUndefined();
+    expect(parseHsts(null)).toBeUndefined();
+    expect(advertisesHttp3('h3=":443"; ma=86400, h3-29=":443"')).toBe(true);
+    expect(advertisesHttp3('h2=":443"')).toBe(false);
+  });
+  it("flags missing and short HSTS, notes HTTP/3, and stays quiet when headers were not read", async () => {
+    const { assess } = await import("@/lib/assess");
+    const none = assess(tlsResult({ edge: "unknown", server: "nginx" }));
+    expect(none.upgrade.join(" ")).toMatch(/Strict-Transport-Security is missing/);
+    const short = assess(tlsResult({ server: "nginx", hsts: { maxAge: 600, includeSubDomains: false, preload: false }, http3: true }));
+    expect(short.upgrade.join(" ")).toMatch(/max-age is 600/);
+    expect(short.later.join(" ")).toMatch(/HTTP\/3/);
+    const unread = assess(tlsResult({ edge: "unknown" }));
+    expect(unread.upgrade.join(" ")).not.toMatch(/Strict-Transport/);
+    const good = assess(tlsResult({ server: "nginx", hsts: { maxAge: 31536000, includeSubDomains: true, preload: false } }));
+    expect(good.fine.join(" ")).toMatch(/HSTS is set/);
   });
 });

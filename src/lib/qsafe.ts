@@ -37,12 +37,12 @@ export const XDC_CHAIN: QsafeChain = {
   symbol: "XDC",
   pair: "XDC / PQ",
   rank: 2,
-  pqScore: 92,
+  pqScore: 50,
   delta: 3.2,
-  tier: "quantum-ready",
+  tier: "at-risk",
   signature: "ECDSA / PQ research",
   proofSystem: "XDPoS 2.0 + EVM",
-  quantumRisk: "Moderate",
+  quantumRisk: "High",
   age: "Research / Testnet",
   color: "#00D09C",
   logo: "/logos/xdc.svg",
@@ -51,15 +51,16 @@ export const XDC_CHAIN: QsafeChain = {
   sourceUrl: "https://xone.sh/",
 };
 
+/** Add XDC if missing and order the board by pqScore (stable: ties keep upstream order, XDC last). */
 function mergeXdcNetwork(chains: QsafeChain[]): QsafeChain[] {
   const others = chains.filter((c) => c.id !== XDC_CHAIN.id);
-  const first = others.slice(0, 1);
-  const rest = others.slice(1);
-  return [...first, XDC_CHAIN, ...rest].map((c, i) => ({
-    ...c,
-    rank: i + 1,
-    color: c.id === "algorand" ? "#2EC4C6" : c.color,
-  }));
+  return [...others, XDC_CHAIN]
+    .sort((a, b) => b.pqScore - a.pqScore)
+    .map((c, i) => ({
+      ...c,
+      rank: i + 1,
+      color: c.id === "algorand" ? "#2EC4C6" : c.color,
+    }));
 }
 
 function findArrayBounds(source: string, startIndex: number): { start: number; end: number } | undefined {

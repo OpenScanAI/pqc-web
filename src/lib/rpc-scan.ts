@@ -1,10 +1,11 @@
 // Orchestrates a full RPC endpoint scan: URL validation, SSRF guard,
 // JSON-RPC detection, TLS probe, certificate analysis, header analysis,
 // NIST standards evaluation and the readiness assessment.
+import { createHash } from "node:crypto";
 import { scan, resolvePublic, TargetRefusedError, type ScanResult } from "./scan";
 import { detectRpc, type RpcIdentity } from "./rpc-detect";
 import { analyzeHeaders, type HeaderFinding } from "./rpc-headers";
-import { analyzeCert, type CertAnalysis } from "./cert";
+import type { CertAnalysis } from "./cert";
 import { evaluateStandards, type StandardFinding } from "./pqc-standards";
 import { assessRpc, type RpcAssessment } from "./rpc-assess";
 import { inspectChainLayer, type ChainLayerResult } from "./chain-layer";
@@ -45,6 +46,19 @@ export function validateRpcUrl(raw: string): { url?: string; host?: string; port
   return { url: withScheme, host: parsed.hostname.toLowerCase(), port, path };
 }
 
+/** Drop path and query (API keys live there) so the URL is safe to store or return. */
+export function redactRpcUrl(url: string): string {
+  const u = new URL(url);
+  const hasSecret = u.pathname !== "/" || u.search !== "";
+  return `${u.protocol}//${u.host}${hasSecret ? "/…" : ""}`;
+}
+
+/** Cache/history key: host:port, plus a short hash of path+query when present. */
+export function rpcTarget(host: string, port: number, path: string): string {
+  const base = `${host}:${port}`;
+  return path === "/" ? base : `${base}#${createHash("sha256").update(path).digest("hex").slice(0, 8)}`;
+}
+
 export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
   const { url, host, port, path, error } = validateRpcUrl(rawUrl);
   if (error || !url || !host || !port || !path) {
@@ -59,10 +73,9 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
 
   // TLS scan re-resolves the same host; both layers pin the first public
   // address independently, so neither can be rebound between checks.
-  const [tls, rpc, cert] = await Promise.all([
+  const [tls, rpc] = await Promise.all([
     scan(`${host}:${port}`),
     detectRpc(pin, port, path),
-    analyzeCert(pin, port),
   ]);
 
   // Chain-layer inspection is EVM-only for now; other families report
@@ -88,14 +101,15 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
           caveat: `Chain-layer inspection is not implemented for ${rpc.family === "unknown" ? "unidentified" : rpc.family} endpoints.`,
         };
 
+  const cert = tls.cert ?? null;
   const headers = analyzeHeaders(rpc.headers);
   const standards = evaluateStandards(tls, cert);
   const assessment = assessRpc({ tlsScan: tls, rpc, chainLayer, headers, cert, standards });
 
   return {
     ok: true,
-    target: `${host}:${port}`,
-    url,
+    target: rpcTarget(host, port, path),
+    url: redactRpcUrl(url),
     scannedAt: new Date().toISOString(),
     rpc,
     chainLayer,

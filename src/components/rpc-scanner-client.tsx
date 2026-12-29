@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buildPdf, type ReportData } from "@/lib/pdf-report";
 
 interface HeaderFinding {
   header: string;
@@ -51,6 +52,7 @@ interface ScanResponse {
     versions: Record<string, { status: string; detail?: string }>;
     handshake: { ok: boolean; protocol?: string; cipher?: string; group?: string };
     edge: string;
+    server?: string;
     source?: string;
   };
   headers?: HeaderFinding[];
@@ -77,6 +79,9 @@ interface ScanResponse {
     fine: string[];
     evidenceLines: string[];
     limitations: string[];
+    level?: string;
+    breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
+  compliance?: Array<{ framework: string; status: string; failed: string[]; unknown: string[] }>;
   };
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -122,6 +127,20 @@ export default function RpcScannerClient() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResponse | null>(null);
+
+  function downloadPdf() {
+    if (!result?.assessment) return;
+    // The PDF builder reads the flat TLS fields; RPC results nest them under `tls`.
+    const data = { ...result.tls, rpc: true, id: result.id, target: result.target, scannedAt: result.scannedAt, assessment: result.assessment } as unknown as ReportData;
+    const url = URL.createObjectURL(buildPdf(data));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `pqc-rpc-assessment-${result.target?.replace(/[^a-z0-9.-]/gi, "_")}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   async function runScan(e: React.FormEvent) {
     e.preventDefault();
@@ -206,6 +225,41 @@ export default function RpcScannerClient() {
                 : ""}
             </p>
           </section>
+
+          {a.compliance && a.compliance.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Policy frameworks</h2>
+              <ul className="space-y-3 text-sm">
+                {a.compliance.map((c) => (
+                  <li key={c.framework}>
+                    <span className="font-medium">{c.framework}</span>{" "}
+                    <span className="font-mono text-xs uppercase text-[var(--text-muted)]">{c.status}</span>
+                    {[...c.failed.map((t) => `fails: ${t}`), ...c.unknown.map((t) => `not measured: ${t}`)].map((t) => (
+                      <div key={t} className="text-[var(--text-muted)]">{t}</div>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {a.breakdown && a.breakdown.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+              <h2 className="mb-1 text-xl font-semibold tracking-[-0.01em]">
+                Score breakdown <span className="font-mono text-sm text-[var(--text-muted)]">· level {a.level}</span>
+              </h2>
+              <table className="mt-4 w-full text-sm">
+                <tbody>
+                  {a.breakdown.map((r) => (
+                    <tr key={r.check} className="border-t border-[var(--border)]">
+                      <td className="py-2">{r.check}{r.note ? <span className="text-[var(--text-muted)]"> · {r.note}</span> : null}</td>
+                      <td className="py-2 text-right font-mono">{r.max ? `${r.points}/${r.max}` : r.points || "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {result.rpc && (
             <Section title="Endpoint identity">
@@ -345,6 +399,7 @@ export default function RpcScannerClient() {
                 <Row label="Key exchange" value={result.tls.handshake.group ?? "unknown"} mono />
                 <Row label="Cipher" value={result.tls.handshake.cipher ?? "unknown"} mono />
                 <Row label="TLS edge" value={result.tls.edge} mono />
+                {result.tls.server && <Row label="Server header" value={result.tls.server} mono />}
               </div>
             </Section>
           )}
@@ -407,6 +462,27 @@ export default function RpcScannerClient() {
               </ul>
             </Section>
           )}
+
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            {result.id && (
+              <span className="text-sm text-[var(--text-muted)]">
+                Export:{" "}
+                {(["json", "sarif", "csv", "html", "cbom"] as const).map((f, i) => (
+                  <span key={f}>
+                    {i > 0 && " · "}
+                    <a className="underline" href={`/api/history/${result.id}?format=${f}`}>{f.toUpperCase()}</a>
+                  </span>
+                ))}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={downloadPdf}
+              className="btn-push rounded-full bg-[var(--accent)] px-6 py-3 font-semibold text-[var(--accent-ink)] transition hover:opacity-85"
+            >
+              Download PDF report
+            </button>
+          </div>
         </div>
       )}
     </div>

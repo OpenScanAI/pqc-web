@@ -5,7 +5,7 @@
 // stated as a limitation.
 import { assess, type Assessment } from "./assess";
 import type { ScanResult } from "./scan";
-import type { RpcIdentity } from "./rpc-detect";
+import { describeRpcError, type RpcIdentity } from "./rpc-detect";
 import type { HeaderFinding } from "./rpc-headers";
 import type { CertAnalysis } from "./cert";
 import type { StandardFinding } from "./pqc-standards";
@@ -43,6 +43,16 @@ export function assessRpc(input: {
     limitations.push("The endpoint demands authentication; RPC methods were not probed.");
   } else {
     limitations.push("No JSON-RPC family (EVM, Solana, Substrate) answered; identity could not be confirmed.");
+  }
+
+  // JSON-RPC errors (rate limit, auth, upstream failure) are findings, not silence.
+  const seen = new Set<string>();
+  for (const e of [...(rpc.rpcErrors ?? []), ...(chainLayer?.rpcErrors ?? [])]) {
+    const line = describeRpcError(e);
+    if (!seen.has(line)) {
+      seen.add(line);
+      (e.unsupported ? limitations : evidenceLines).push(line);
+    }
   }
 
   // Transport evidence comes from the base assessment lists; copy the
@@ -102,7 +112,54 @@ export function assessRpc(input: {
         "Chain-layer cryptography (transaction signatures such as secp256k1 ECDSA or Ed25519) cannot be measured over RPC or TLS and is not covered by this grade."
     );
   }
+  if (tlsScan.edge === "unknown" && tlsScan.server) {
+    evidenceLines.push(`HTTP Server header: ${tlsScan.server}. This makes no claim about where TLS terminates.`);
+  }
   limitations.push(...(tlsScan.limitations ?? []));
 
-  return { ...base, label, summary, evidenceLines, limitations };
+  let grade = base.grade;
+  let score = base.score;
+  let breakdown = base.breakdown;
+  let level = base.level;
+
+  // Liveness gate: a transport grade says nothing about an endpoint that is
+  // not a working JSON-RPC service (dead, 5xx, auth wall, wrong protocol).
+  if (rpc.family === "unknown") {
+    const why = rpc.requiresAuth ? "demands authentication" : rpc.notes[0] ?? "did not answer as a JSON-RPC endpoint";
+    return {
+      ...base,
+      grade: "UNKNOWN",
+      score: 0,
+      level: "L0",
+      breakdown: [],
+      compliance: [],
+      label: "Not a working RPC endpoint",
+      summary: `${rpc.requiresAuth ? "The endpoint " : ""}${why.replace(/\.$/, "")}. No readiness grade is given for an endpoint that is not serving JSON-RPC.`,
+      evidenceLines,
+      limitations,
+    };
+  }
+
+  // Caps: an A means transport AND chain layer are ready. Classical or
+  // unusual transaction signatures, or an endpoint failing its own calls,
+  // hold the grade at B (full rubric: issue #13).
+  if (grade === "A") {
+    const failing = [...(rpc.rpcErrors ?? []), ...(chainLayer?.rpcErrors ?? [])].some((e) => !e.unsupported);
+    const capReason =
+      chainLayer?.verdict === "classical" || chainLayer?.verdict === "unusual"
+        ? `chain-layer verdict is ${chainLayer.verdict}`
+        : failing
+          ? "the endpoint returned JSON-RPC errors (degraded)"
+          : undefined;
+    if (capReason) {
+      grade = "B";
+      score = Math.min(score, 89);
+      breakdown = [...breakdown, { check: `Cap: ${capReason}`, points: score - base.score, max: 0 }];
+      level = "L3";
+      label = `Partially Ready${label.slice(base.label.length)}`;
+      summary = `Transport is PQC-ready, but the grade is capped at B: ${capReason}.`;
+    }
+  }
+
+  return { ...base, grade, score, breakdown, level, label, summary, evidenceLines, limitations };
 }

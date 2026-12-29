@@ -2,6 +2,8 @@
 
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
+import { remediationFor } from "@/lib/remediation";
+import type { ScanResult } from "@/lib/scan";
 import { buildPdf } from "@/lib/pdf-report";
 
 interface Assessment {
@@ -13,6 +15,9 @@ interface Assessment {
   upgrade: string[];
   later: string[];
   fine: string[];
+  level?: string;
+  breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
+  compliance?: Array<{ framework: string; status: string; failed: string[]; unknown: string[] }>;
 }
 
 interface ScanResponse {
@@ -29,6 +34,11 @@ interface ScanResponse {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  server?: string;
+  groups?: Record<string, boolean>;
+  ciphers?: { tls12: string[]; tls13: string[] };
+  changes?: Array<{ path: string; before: string; after: string; kind: string }>;
+  perAddress?: Array<{ ip: string; tls13: boolean; pq: boolean; group?: string; reachable?: boolean }>;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -211,6 +221,116 @@ export default function DashboardClient() {
             </div>
           )}
 
+          {a.compliance && a.compliance.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Policy frameworks</h2>
+              <ul className="space-y-3 text-sm">
+                {a.compliance.map((c) => (
+                  <li key={c.framework}>
+                    <span className="font-medium">{c.framework}</span>{" "}
+                    <span className="font-mono text-xs uppercase text-[var(--text-muted)]">{c.status}</span>
+                    {[...c.failed.map((t) => `fails: ${t}`), ...c.unknown.map((t) => `not measured: ${t}`)].map((t) => (
+                      <div key={t} className="text-[var(--text-muted)]">{t}</div>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {a.breakdown && a.breakdown.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-1 text-xl font-semibold tracking-[-0.01em]">
+                Score breakdown <span className="font-mono text-sm text-[var(--text-muted)]">· level {a.level}</span>
+              </h2>
+              <table className="mt-4 w-full text-sm">
+                <tbody>
+                  {a.breakdown.map((r) => (
+                    <tr key={r.check} className="border-t border-[var(--border)]">
+                      <td className="py-2">{r.check}{r.note ? <span className="text-[var(--text-muted)]"> · {r.note}</span> : null}</td>
+                      <td className="py-2 text-right font-mono">{r.max ? `${r.points}/${r.max}` : r.points || "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {result.versions && result.handshake && remediationFor(result as unknown as ScanResult).length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">How to fix it</h2>
+              <div className="space-y-5">
+                {remediationFor(result as unknown as ScanResult).map((r) => (
+                  <div key={r.code}>
+                    <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                      <span className="font-medium">{r.title} <span className="text-[var(--text-muted)]">({r.stack})</span></span>
+                      <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(r.snippet)}>
+                        Copy
+                      </button>
+                    </div>
+                    <pre className="overflow-x-auto rounded-lg bg-[var(--bg)] p-3 font-mono text-xs">{r.snippet}</pre>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {result.perAddress && result.perAddress.length > 1 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Resolved addresses</h2>
+              <table className="w-full text-sm">
+                <tbody>
+                  {result.perAddress.map((r) => (
+                    <tr key={r.ip} className="border-t border-[var(--border)]">
+                      <td className="py-2 font-mono">{r.ip}</td>
+                      <td className="py-2 text-right">{r.reachable === false ? "unreachable, not measured" : `${r.tls13 ? "TLS 1.3" : "no TLS 1.3"} · ${r.pq ? "hybrid PQ" : "classical"}${r.group ? ` (${r.group})` : ""}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {result.ciphers && (result.ciphers.tls12.length > 0 || result.ciphers.tls13.length > 0) && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Accepted cipher suites</h2>
+              <p className="font-mono text-xs text-[var(--text-muted)]">TLS 1.3</p>
+              <p className="mb-3 font-mono text-sm">{result.ciphers.tls13.join(", ") || "none"}</p>
+              <p className="font-mono text-xs text-[var(--text-muted)]">TLS 1.2</p>
+              <p className="font-mono text-sm">{result.ciphers.tls12.join(", ") || "none"}</p>
+            </div>
+          )}
+
+          {result.groups && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Key exchange groups</h2>
+              <table className="w-full text-sm">
+                <tbody>
+                  {Object.entries(result.groups).map(([g, ok]) => (
+                    <tr key={g} className="border-t border-[var(--border)]">
+                      <td className="py-2 font-mono">{g}</td>
+                      <td className="py-2 text-right">{ok ? "accepted" : "rejected"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {result.changes && result.changes.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+              <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">Since last scan</h2>
+              <ul className="space-y-1 text-sm">
+                {result.changes.map((c, i) => (
+                  <li key={i}>
+                    <span className="font-medium">{c.path}</span>:{" "}
+                    <span className="text-[var(--text-muted)]">{c.before} → {c.after}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Protocol analysis */}
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
             <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">TLS protocol analysis</h2>
@@ -294,7 +414,27 @@ export default function DashboardClient() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            {result.id && (
+              <button
+                type="button"
+                className="text-sm underline"
+                onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/reports/${result.id}`)}
+              >
+                Copy report link
+              </button>
+            )}
+            {result.id && (
+              <span className="text-sm text-[var(--text-muted)]">
+                Export:{" "}
+                {(["json", "sarif", "csv", "html", "cbom"] as const).map((f, i) => (
+                  <span key={f}>
+                    {i > 0 && " · "}
+                    <a className="underline" href={`/api/history/${result.id}?format=${f}`}>{f.toUpperCase()}</a>
+                  </span>
+                ))}
+              </span>
+            )}
             <button
               type="button"
               onClick={downloadPdf}

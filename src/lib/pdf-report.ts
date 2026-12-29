@@ -1,5 +1,7 @@
 // Shared detailed PDF report builder used by the homepage scanner and
 // the dashboard. Client-side (jsPDF) so no backend rendering is needed.
+import { remediationFor } from "./remediation";
+import type { ScanResult } from "./scan";
 import { jsPDF } from "jspdf";
 
 interface Assessment {
@@ -10,6 +12,12 @@ interface Assessment {
   drop: string[];
   upgrade: string[];
   later: string[];
+  level?: string;
+  /** RPC scans: measured facts and what the scan could not determine. */
+  evidenceLines?: string[];
+  limitations?: string[];
+  compliance?: Array<{ framework: string; status: string; failed: string[]; unknown: string[] }>;
+  breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
   fine: string[];
 }
 
@@ -22,6 +30,8 @@ function probeText(p: { ok: boolean; measured?: boolean } | undefined, name: str
 export interface ReportData {
   id?: string;
   target?: string;
+  /** RPC reports: changes the scope wording and criteria text. */
+  rpc?: boolean;
   scannedAt?: string;
   versions?: Record<string, { status: string; detail?: string }>;
   handshake?: { ok: boolean; protocol?: string; cipher?: string; group?: string };
@@ -31,6 +41,7 @@ export interface ReportData {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  groups?: Record<string, boolean>;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -119,7 +130,7 @@ export function buildPdf(data: ReportData): Blob {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
   doc.setTextColor(...INK);
-  doc.text(String(data.target ?? "unknown"), margin, y);
+  doc.text(String(data.target ?? "unknown").replace(/#[0-9a-f]{8}$/, ""), margin, y);
   y += 7;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -153,6 +164,59 @@ export function buildPdf(data: ReportData): Blob {
   const summaryLines = doc.splitTextToSize(a.summary, width);
   doc.text(summaryLines, margin, y);
   y += summaryLines.length * 6 + 8;
+
+  if (a.breakdown?.length) {
+    heading(`Score breakdown${a.level ? ` (level ${a.level})` : ""}`);
+    for (const r of a.breakdown) {
+      bullet(`${r.check}${r.note ? ` - ${r.note}` : ""}: ${r.max ? `${r.points}/${r.max}` : r.points}`);
+    }
+    y += 4;
+  }
+
+  if (a.evidenceLines?.length) {
+    heading("Evidence");
+    for (const l of a.evidenceLines) bullet(l);
+    y += 4;
+  }
+  if (a.limitations?.length) {
+    heading("Scope and limitations");
+    for (const l of a.limitations) bullet(l);
+    y += 4;
+  }
+
+  if (a.compliance?.length) {
+    heading("Policy frameworks");
+    for (const c of a.compliance) {
+      bullet(`${c.framework}: ${c.status.toUpperCase()}`);
+      for (const t of c.failed) bullet(`fails: ${t}`, 6);
+      for (const t of c.unknown) bullet(`not measured: ${t}`, 6);
+    }
+    y += 4;
+  }
+
+  if ((data as { versions?: unknown }).versions && (data as { handshake?: unknown }).handshake) {
+    const fixes = remediationFor(data as unknown as ScanResult);
+    if (fixes.length) {
+      heading("Appendix: configuration fixes");
+      for (const f of fixes) {
+        bullet(`${f.title} (${f.stack})`);
+        doc.setFont("courier", "normal");
+        doc.setFontSize(8);
+        for (const line of f.snippet.split("\n")) {
+          ensureSpace(5);
+          doc.text(line.slice(0, 95), margin + 8, y);
+          y += 4;
+        }
+        y += 3;
+      }
+    }
+  }
+
+  if (data.groups) {
+    heading("Key exchange groups");
+    for (const [g, ok] of Object.entries(data.groups)) bullet(`${g}: ${ok ? "accepted" : "rejected"}`);
+    y += 4;
+  }
 
   // ---------- Previous comparison ----------
   if (data.previous) {
@@ -306,6 +370,7 @@ export function buildPdf(data: ReportData): Blob {
     "B - Partially Ready: modern TLS 1.3 in place, but hybrid key exchange missing or legacy protocols still accepted.",
     "C - Not PQC Ready: classical-only posture or legacy protocol acceptance requiring migration work.",
     "UNKNOWN: the endpoint could not be resolved or did not respond to probes.",
+    ...(data.rpc ? ["Cap: an A is held at B when the chain layer is classical or unusual, or the endpoint returns JSON-RPC errors. A B can therefore come from the cap even with ready transport."] : []),
   ];
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
@@ -329,7 +394,7 @@ export function buildPdf(data: ReportData): Blob {
   doc.setFontSize(8);
   doc.setTextColor(...BODY);
   const scopeLines = doc.splitTextToSize(
-    "This assessment covers the public HTTPS handshake only. Hybrid key exchange on the public edge is one layer of PQC readiness - it does not make a domain completely quantum-safe. Certificates, internal services, VPNs, SSH and stored data require separate evaluation.",
+    (data.rpc ? "This assessment covers the endpoint's HTTPS transport plus public chain-layer evidence (signatures in sampled transactions). " : "This assessment covers the public HTTPS handshake only. ") + `Hybrid key exchange on the public edge is one layer of PQC readiness - it does not make a domain completely quantum-safe. Certificates, internal services, VPNs, SSH and stored data require separate evaluation.`,
     width - 8
   );
   doc.text(scopeLines, margin + 4, y + 8);
@@ -342,7 +407,7 @@ export function buildPdf(data: ReportData): Blob {
     doc.setFontSize(8);
     doc.setTextColor(150, 150, 158);
     doc.text(
-      `PQCScanX - public HTTPS handshake only. Page ${page} of ${total}`,
+      `PQCScanX - ${data.rpc ? "RPC endpoint assessment" : "public HTTPS handshake only"}. Page ${page} of ${total}`,
       pageW / 2,
       290,
       { align: "center" }

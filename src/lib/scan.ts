@@ -4,6 +4,9 @@ import tls from "node:tls";
 import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
+import { probeInterop, type Interop } from "./clienthello";
+import { TLS12_SUITES, TLS13_SUITES, type CipherSupport } from "./ciphers";
+import { analyzeCert, type CertAnalysis } from "./cert";
 
 export interface VersionResult {
   status: "accepted" | "rejected" | "unreachable" | "unclear" | "unmeasured";
@@ -19,6 +22,21 @@ export interface HandshakeResult {
   group?: string;
 }
 
+/** Key exchange groups probed one at a time (hybrid and pure ML-KEM, then classical). */
+export const PQ_GROUPS = ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM768", "MLKEM1024"];
+export const CLASSICAL_GROUPS = ["X25519", "secp256r1", "secp384r1"];
+
+export interface AddressResult {
+  ip: string;
+  tls13: boolean;
+  pq: boolean;
+  group?: string;
+  /** false: no connection could be made, so tls13/pq were not measured. */
+  reachable?: boolean;
+}
+
+const MAX_ADDRESSES = 8;
+
 export interface ScanResult {
   target: string;
   versions: Record<string, VersionResult>;
@@ -26,9 +44,27 @@ export interface ScanResult {
   classicalOnly: HandshakeResult;
   hybridOnly: HandshakeResult;
   certSig: string;
+  /** Parsed leaf certificate (key, chain trust, expiry); absent when not measured. */
+  cert?: CertAnalysis | null;
+  /** Per-group acceptance from forced-group probes; absent when not measured (Workers). */
+  groups?: Record<string, boolean>;
+  /** TLS 1.3 and PQ result per resolved address (first address is the full probe). */
+  perAddress?: AddressResult[];
+  /** Cipher suites accepted per version (one suite offered at a time). */
+  ciphers?: CipherSupport;
+  /** HelloRetryRequest and key-share interoperability results; absent when not measured. */
+  interop?: Interop;
+  /** True when more than MAX_ADDRESSES resolved and the rest were skipped. */
+  addressesCapped?: boolean;
   issuer: string;
   validTo: string;
   edge: string;
+  /** Raw HTTP Server header, a fact only; says nothing about TLS termination. */
+  server?: string;
+  /** Parsed Strict-Transport-Security header; undefined when absent or not measured. */
+  hsts?: HstsInfo;
+  /** Alt-Svc advertises HTTP/3. PQ over QUIC is not measured. */
+  http3?: boolean;
   error?: string;
   /** Which engine produced the result. */
   source?: "tls-probe" | "radar";
@@ -57,6 +93,16 @@ interface RadarSupport {
   kexName: string;
   pq: boolean;
   bugs?: Record<string, boolean>;
+}
+
+/** Radar names its implementation-bug flags; map the three key-share ones. */
+function radarInterop(bugs?: Record<string, boolean>): Interop | undefined {
+  if (!bugs || !("hrrFailure" in bugs || "splitClientHello" in bugs || "unknownKeyshare" in bugs)) return undefined;
+  return {
+    hrrFailure: bugs.hrrFailure,
+    splitClientHelloFailure: bugs.splitClientHello,
+    unknownKeyshareFailure: bugs.unknownKeyshare,
+  };
 }
 
 async function radarScan(pin: Pinned, port: number, target: string): Promise<ScanResult> {
@@ -92,7 +138,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
   }
 
   const unmeasured: VersionResult = { status: "unmeasured" };
-  const edge = await edgePromise;
+  const { edge, server, hsts, http3 } = await edgePromise;
   const bugs = Object.entries(r.bugs ?? {})
     .filter(([, v]) => v)
     .map(([k]) => k);
@@ -110,7 +156,11 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     certSig: "",
     issuer: "",
     validTo: "",
+    interop: radarInterop(r.bugs),
     edge,
+    server,
+    hsts,
+    http3,
     source: "radar",
     limitations: [
       "Key exchange measured by Cloudflare Radar. TLS 1.0-1.2 support, forced-group probes and certificate details were not measured.",
@@ -178,7 +228,7 @@ async function probeVersion(
     return { status: "accepted", detail: proto ?? undefined };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/timeout|timed out|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(msg)) {
+    if (/timeout|timed out|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH/i.test(msg)) {
       return { status: "unreachable", detail: msg };
     }
     if (/alert|handshake|wrong version|no protocols|sslv3|tlsv1 alert/i.test(msg)) {
@@ -186,6 +236,36 @@ async function probeVersion(
     }
     return { status: "unclear", detail: msg };
   }
+}
+
+/** Offer one suite at a time; a suite this OpenSSL lacks throws and counts as not accepted. */
+async function probeCipher(pin: Pinned, port: number, version: "TLSv1.2" | "TLSv1.3", suite: string): Promise<boolean> {
+  try {
+    const socket = await connect(pin, {
+      port,
+      minVersion: version,
+      maxVersion: version,
+      ciphers: version === "TLSv1.2" ? `${suite}:@SECLEVEL=0` : suite,
+    });
+    socket.end();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function enumerateCiphers(pin: Pinned, port: number, tls12: boolean, tls13: boolean): Promise<CipherSupport> {
+  const jobs: Array<{ v: "TLSv1.2" | "TLSv1.3"; suite: string }> = [
+    ...(tls13 ? TLS13_SUITES.map((suite) => ({ v: "TLSv1.3" as const, suite })) : []),
+    ...(tls12 ? TLS12_SUITES.map((suite) => ({ v: "TLSv1.2" as const, suite })) : []),
+  ];
+  const out: CipherSupport = { tls12: [], tls13: [] };
+  for (let i = 0; i < jobs.length; i += 5) {
+    const batch = jobs.slice(i, i + 5);
+    const ok = await Promise.all(batch.map((j) => probeCipher(pin, port, j.v, j.suite)));
+    batch.forEach((j, k) => ok[k] && out[j.v === "TLSv1.2" ? "tls12" : "tls13"].push(j.suite));
+  }
+  return out;
 }
 
 async function probeHandshake(
@@ -217,41 +297,9 @@ async function probeHandshake(
   }
 }
 
-// Certificate signature OID byte patterns found inside the DER.
-const SIG_OIDS: Array<[string, number[]]> = [
-  ["ecdsa-with-SHA256", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]],
-  ["ecdsa-with-SHA384", [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03]],
-  ["sha256WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b]],
-  ["sha384WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c]],
-  ["sha1WithRSAEncryption", [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05]],
-];
-
-async function certInfo(
-  pin: Pinned,
-  port: number
-): Promise<{ sig: string; issuer: string; validTo: string }> {
-  try {
-    const socket = await connect(pin, { port });
-    const cert = socket.getPeerCertificate(true);
-    socket.end();
-    if (!cert?.raw) return { sig: "", issuer: "", validTo: "" };
-    let sig = "";
-    for (const [name, oid] of SIG_OIDS) {
-      if ((cert.raw as Buffer).includes(Buffer.from(oid))) {
-        sig = name;
-        break;
-      }
-    }
-    const issuer =
-      cert.issuer && typeof cert.issuer === "object"
-        ? ((cert.issuer as Record<string, string>).O ??
-           (cert.issuer as Record<string, string>).CN ??
-           "")
-        : "";
-    return { sig, issuer, validTo: cert.valid_to ?? "" };
-  } catch {
-    return { sig: "", issuer: "", validTo: "" };
-  }
+async function certInfo(pin: Pinned, port: number): Promise<{ sig: string; issuer: string; validTo: string; cert: CertAnalysis | null }> {
+  const cert = await analyzeCert(pin, port);
+  return { sig: cert?.signatureAlgorithm ?? "", issuer: cert?.issuer ?? "", validTo: cert?.validTo ?? "", cert };
 }
 
 function headPinned(pin: Pinned, port: number): Promise<Headers> {
@@ -301,20 +349,52 @@ async function edgeHeaders(pin: Pinned, port: number): Promise<Headers> {
   }
 }
 
-async function detectEdge(pin: Pinned, port: number): Promise<string> {
+/**
+ * Attribute to a CDN only on a real fingerprint. A plain `Server` header
+ * (nginx, awselb) names a reverse proxy, not an edge, so it is reported as a
+ * fact in `server` and makes no claim about where TLS terminates.
+ */
+export interface HstsInfo {
+  maxAge: number;
+  includeSubDomains: boolean;
+  preload: boolean;
+}
+
+/** Parse a Strict-Transport-Security header; undefined when absent or without max-age. */
+export function parseHsts(value: string | null | undefined): HstsInfo | undefined {
+  if (!value) return undefined;
+  const m = /(?:^|;)\s*max-age\s*=\s*"?(\d+)"?/i.exec(value);
+  if (!m) return undefined;
+  return {
+    maxAge: Number(m[1]),
+    includeSubDomains: /(?:^|;)\s*includeSubDomains\s*(?:;|$)/i.test(value),
+    preload: /(?:^|;)\s*preload\s*(?:;|$)/i.test(value),
+  };
+}
+
+/** True when Alt-Svc advertises HTTP/3 (h3 or a draft h3-NN). */
+export function advertisesHttp3(altSvc: string | null | undefined): boolean {
+  return !!altSvc && /(?:^|[\s,])h3(?:-\d+)?\s*=/i.test(altSvc);
+}
+
+export function edgeFromHeaders(h: Headers): { edge: string; server?: string; hsts?: HstsInfo; http3?: boolean } {
+  const server = h.get("server")?.replace("()", "").trim() || undefined;
+  const sv = server?.toLowerCase();
+  let edge = "unknown";
+  if (h.get("cf-ray") || sv === "cloudflare") edge = "Cloudflare";
+  else if (sv === "netlify" || h.get("x-nf-request-id")) edge = "Netlify";
+  else if (h.get("x-amz-cf-id") || sv === "cloudfront") edge = "CloudFront";
+  else if (h.get("x-vercel-id") || sv === "vercel") edge = "Vercel";
+  else if (h.get("x-fastly-request-id")) edge = "Fastly";
+  else if (sv?.startsWith("akamaighost") || h.get("x-akamai-transformed")) edge = "Akamai";
+  return { edge, server, hsts: parseHsts(h.get("strict-transport-security")), http3: advertisesHttp3(h.get("alt-svc")) || undefined };
+}
+
+async function detectEdge(pin: Pinned, port: number): Promise<ReturnType<typeof edgeFromHeaders>> {
   try {
-    const headers = await edgeHeaders(pin, port);
-    if (headers.get("cf-ray") || headers.get("server")?.toLowerCase() === "cloudflare") {
-      return "Cloudflare";
-    }
-    if (headers.get("server")?.toLowerCase() === "netlify" || headers.get("x-nf-request-id")) {
-      return "Netlify";
-    }
-    const server = headers.get("server");
-    if (server) return server.replace("()", "").trim() || "unknown";
-    return "unknown";
+    return edgeFromHeaders(await edgeHeaders(pin, port));
   } catch {
-    return "unknown";
+    return { edge: "unknown" };
   }
 }
 
@@ -358,6 +438,36 @@ export function parseTarget(rawTarget: string): { host: string; port: number; ta
   return { host, port, target: `${host}:${port}` };
 }
 
+async function remoteProbe(host: string, port: number): Promise<ScanResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    const res = await fetch(`${process.env.SCANNER_URL!.replace(/\/$/, "")}/api/probe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.SCANNER_TOKEN}` },
+      body: JSON.stringify({ host, port }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`probe service returned ${res.status}`);
+    const r = (await res.json()) as ScanResult;
+    if (!r?.versions || !r.handshake) throw new Error("probe service returned an unexpected body");
+    return r;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The probe service result wins; Radar is only a cross-check on the key exchange. */
+export function mergeProbe(probe: ScanResult, radar?: ScanResult): ScanResult {
+  const limitations = [...(probe.limitations ?? [])];
+  if (radar && radar.hybridOnly.ok !== (probe.hybridOnly.ok || isPq(probe.handshake.group))) {
+    limitations.push(
+      `Cloudflare Radar and the probe service disagree on hybrid key exchange (Radar: ${radar.handshake.group ?? "none"}; probe: ${probe.handshake.group ?? "none"}). Radar measures from its own vantage point.`
+    );
+  }
+  return { ...probe, limitations };
+}
+
 export async function scan(rawTarget: string): Promise<ScanResult> {
   const { host, port, target } = parseTarget(rawTarget);
 
@@ -367,10 +477,23 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   }
   const pin: Pinned = { host, addr: resolution.addresses[0] };
 
-  if (isWorkersRuntime()) return radarScan(pin, port, target);
+  if (isWorkersRuntime()) {
+    // Full probe on an external Node service when configured; Radar otherwise
+    // or when the service fails.
+    if (process.env.SCANNER_URL && process.env.SCANNER_TOKEN) {
+      try {
+        const probe = await remoteProbe(host, port);
+        const radar = await radarScan(pin, port, target).catch(() => undefined);
+        return mergeProbe(probe, radar);
+      } catch {
+        // fall through to Radar
+      }
+    }
+    return radarScan(pin, port, target);
+  }
 
   // All probes are independent: run them in one round, not two.
-  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edge] = await Promise.all([
+  const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edgeInfo] = await Promise.all([
     probeVersion(pin, port, "TLSv1"),
     probeVersion(pin, port, "TLSv1.1"),
     probeVersion(pin, port, "TLSv1.2"),
@@ -382,6 +505,42 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     certInfo(pin, port),
     detectEdge(pin, port),
   ]);
+
+  // Remaining groups, three at a time to stay gentle on the target.
+  const groups: Record<string, boolean> = { X25519: classicalOnly.ok, X25519MLKEM768: hybridOnly.ok };
+  const rest = [...PQ_GROUPS, ...CLASSICAL_GROUPS].filter((g) => !(g in groups));
+  for (let i = 0; i < rest.length; i += 3) {
+    const batch = rest.slice(i, i + 3);
+    const res = await Promise.all(batch.map((g) => probeHandshake(pin, port, g)));
+    batch.forEach((g, j) => (groups[g] = res[j].ok));
+  }
+
+  const interop = v13.status === "accepted" ? await probeInterop(pin, port).catch(() => undefined) : undefined;
+  const ciphers = await enumerateCiphers(pin, port, v12.status === "accepted", v13.status === "accepted");
+
+  // Same checks on every other resolved address (SNI stays the host name).
+  const addrs = [...new Set(resolution.addresses)];
+  const perAddress: AddressResult[] = [
+    { ip: pin.addr, tls13: v13.status === "accepted", pq: hybridOnly.ok || isPq(handshake.group), group: handshake.group },
+  ];
+  const others = addrs.filter((a) => a !== pin.addr).slice(0, MAX_ADDRESSES - 1);
+  for (let i = 0; i < others.length; i += 3) {
+    perAddress.push(
+      ...(await Promise.all(
+        others.slice(i, i + 3).map(async (ip) => {
+          const p: Pinned = { host, addr: ip };
+          const [t13, hs, hy] = await Promise.all([
+            probeVersion(p, port, "TLSv1.3"),
+            probeHandshake(p, port),
+            probeHandshake(p, port, "X25519MLKEM768"),
+          ]);
+          const group = hs.group ?? (hy.ok ? "X25519MLKEM768" : hs.ok ? "X25519" : undefined);
+          const reachable = !(t13.status === "unreachable" && !hs.ok && !hy.ok);
+          return { ip, tls13: t13.status === "accepted", pq: hy.ok || isPq(hs.group), group, reachable };
+        })
+      ))
+    );
+  }
 
   // If no probe produced a real answer, the runtime cannot do raw TLS. Fail
   // instead of grading every host as "not ready".
@@ -413,9 +572,18 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     classicalOnly,
     hybridOnly,
     certSig: cert.sig,
+    cert: cert.cert,
+    groups,
+    perAddress,
+    ciphers,
+    interop,
+    addressesCapped: addrs.length > MAX_ADDRESSES,
     issuer: cert.issuer,
     validTo: cert.validTo,
-    edge,
+    edge: edgeInfo.edge,
+    server: edgeInfo.server,
+    hsts: edgeInfo.hsts,
+    http3: edgeInfo.http3,
     source: "tls-probe",
   };
 }

@@ -107,4 +107,24 @@ describe("fetchQsafeRankings", () => {
 
     vi.unstubAllGlobals();
   });
+
+  it("keeps the board ordered by pqScore with sequential ranks", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("error", { status: 500 })));
+    const { chains } = await fetchQsafeRankings();
+    chains.forEach((c, i) => {
+      expect(c.rank).toBe(i + 1);
+      if (i > 0) expect(chains[i - 1].pqScore).toBeGreaterThanOrEqual(c.pqScore);
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("does not rate XDC quantum-ready: it signs with ECDSA and has no production PQ", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("error", { status: 500 })));
+    const { chains } = await fetchQsafeRankings();
+    const xdc = chains.find((c) => c.id === "xdc")!;
+    expect(xdc.tier).toBe("at-risk");
+    const hash = chains.find((c) => c.id === "qrl")!;
+    expect(xdc.pqScore).toBeLessThan(hash.pqScore);
+    vi.unstubAllGlobals();
+  });
 });
