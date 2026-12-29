@@ -12,6 +12,8 @@ export interface CertAnalysis {
   signatureAlgorithm: string;
   /** True when the signature algorithm is a NIST PQC algorithm (ML-DSA, SLH-DSA). */
   pqSignature: boolean;
+  /** True for hybrid ML-DSA + classical composite signatures. */
+  compositeSignature?: boolean;
   publicKeyAlgorithm: string;
   publicKeyDetail?: string;
   issuer: string;
@@ -25,26 +27,24 @@ export interface CertAnalysis {
   serialNumber?: string;
 }
 
-// Signature-algorithm OID byte patterns inside the DER. Covers the classical
-// algorithms scan.ts already matched plus the NIST PQC signature standards
-// (FIPS 204 ML-DSA, FIPS 205 SLH-DSA) so deployment is detected the day a CA
-// issues one.
-const SIG_OIDS: Array<{ name: string; oid: number[]; pq: boolean }> = [
-  { name: "ecdsa-with-SHA256", oid: [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02], pq: false },
-  { name: "ecdsa-with-SHA384", oid: [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03], pq: false },
-  { name: "sha256WithRSAEncryption", oid: [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b], pq: false },
-  { name: "sha384WithRSAEncryption", oid: [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c], pq: false },
-  { name: "sha1WithRSAEncryption", oid: [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x05], pq: false },
-  // RSASSA-PSS: 1.2.840.113549.1.1.10
-  { name: "RSASSA-PSS", oid: [0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a], pq: false },
-  // Ed25519: 1.3.101.112
-  { name: "Ed25519", oid: [0x06, 0x03, 0x2b, 0x65, 0x70], pq: false },
-];
-
-// FIPS 204 ML-DSA: 2.16.840.1.101.3.4.3.17-19
-const ML_DSA_BASE = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03];
+// Signature algorithms by dotted OID. The OID is read from the certificate's
+// signatureAlgorithm field (not byte-searched in the whole DER, which could
+// match an OID elsewhere, e.g. inside an extension).
+const CLASSICAL_SIG: Record<string, string> = {
+  "1.2.840.10045.4.3.2": "ecdsa-with-SHA256",
+  "1.2.840.10045.4.3.3": "ecdsa-with-SHA384",
+  "1.2.840.10045.4.3.4": "ecdsa-with-SHA512",
+  "1.2.840.113549.1.1.5": "sha1WithRSAEncryption",
+  "1.2.840.113549.1.1.11": "sha256WithRSAEncryption",
+  "1.2.840.113549.1.1.12": "sha384WithRSAEncryption",
+  "1.2.840.113549.1.1.13": "sha512WithRSAEncryption",
+  "1.2.840.113549.1.1.10": "RSASSA-PSS",
+  "1.3.101.112": "Ed25519",
+  "1.3.101.113": "Ed448",
+};
+// FIPS 204 ML-DSA: 2.16.840.1.101.3.4.3.17-19; FIPS 205 SLH-DSA: .20-31
+const NIST_SIG_ARC = "2.16.840.1.101.3.4.3.";
 const ML_DSA_NAMES = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
-// FIPS 205 SLH-DSA: 2.16.840.1.101.3.4.3.20-31
 const SLH_DSA_NAMES = [
   "SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128f",
   "SLH-DSA-SHA2-192s", "SLH-DSA-SHA2-192f",
@@ -53,22 +53,66 @@ const SLH_DSA_NAMES = [
   "SLH-DSA-SHAKE-192s", "SLH-DSA-SHAKE-192f",
   "SLH-DSA-SHAKE-256s", "SLH-DSA-SHAKE-256f",
 ];
+// IETF LAMPS composite ML-DSA signatures: 1.3.6.1.5.5.7.6.37-54 (draft arc;
+// reported by OID because the draft's names have changed between revisions).
+const COMPOSITE_ARC = "1.3.6.1.5.5.7.6.";
 
-function detectSignature(raw: Buffer): { name: string; pq: boolean } {
-  for (let i = 0; i < ML_DSA_NAMES.length; i++) {
-    if (raw.includes(Buffer.from([...ML_DSA_BASE, 0x11 + i]))) {
-      return { name: `${ML_DSA_NAMES[i]} (FIPS 204)`, pq: true };
+/** Read one DER TLV at `off`; returns content bounds. */
+function der(buf: Buffer, off: number): { tag: number; start: number; end: number } | null {
+  if (off + 2 > buf.length) return null;
+  const tag = buf[off];
+  let len = buf[off + 1];
+  let start = off + 2;
+  if (len & 0x80) {
+    const n = len & 0x7f;
+    if (n === 0 || n > 4 || start + n > buf.length) return null;
+    len = 0;
+    for (let i = 0; i < n; i++) len = len * 256 + buf[start + i];
+    start += n;
+  }
+  return start + len > buf.length ? null : { tag, start, end: start + len };
+}
+
+function oidToString(b: Buffer): string {
+  const parts: number[] = [Math.floor(b[0] / 40), b[0] % 40];
+  let v = 0;
+  for (let i = 1; i < b.length; i++) {
+    v = v * 128 + (b[i] & 0x7f);
+    if (!(b[i] & 0x80)) {
+      parts.push(v);
+      v = 0;
     }
   }
-  for (let i = 0; i < SLH_DSA_NAMES.length; i++) {
-    if (raw.includes(Buffer.from([...ML_DSA_BASE, 0x14 + i]))) {
-      return { name: `${SLH_DSA_NAMES[i]} (FIPS 205)`, pq: true };
-    }
+  return parts.join(".");
+}
+
+/** Dotted OID of Certificate.signatureAlgorithm, or undefined if the DER is malformed. */
+export function signatureOid(raw: Buffer): string | undefined {
+  const cert = der(raw, 0);
+  const tbs = cert && der(raw, cert.start);
+  const alg = tbs && der(raw, tbs.end);
+  const oid = alg && der(raw, alg.start);
+  if (!oid || oid.tag !== 0x06) return undefined;
+  return oidToString(raw.subarray(oid.start, oid.end));
+}
+
+export function nameSignature(oid: string | undefined): { name: string; pq: boolean; composite: boolean } {
+  if (!oid) return { name: "", pq: false, composite: false };
+  if (CLASSICAL_SIG[oid]) return { name: CLASSICAL_SIG[oid], pq: false, composite: false };
+  if (oid.startsWith(NIST_SIG_ARC)) {
+    const n = Number(oid.slice(NIST_SIG_ARC.length));
+    if (n >= 17 && n <= 19) return { name: `${ML_DSA_NAMES[n - 17]} (FIPS 204)`, pq: true, composite: false };
+    if (n >= 20 && n <= 31) return { name: `${SLH_DSA_NAMES[n - 20]} (FIPS 205)`, pq: true, composite: false };
   }
-  for (const { name, oid, pq } of SIG_OIDS) {
-    if (raw.includes(Buffer.from(oid))) return { name, pq };
+  if (oid.startsWith(COMPOSITE_ARC)) {
+    const n = Number(oid.slice(COMPOSITE_ARC.length));
+    if (n >= 37 && n <= 54) return { name: `Composite ML-DSA (OID ${oid})`, pq: true, composite: true };
   }
-  return { name: "", pq: false };
+  return { name: `OID ${oid}`, pq: false, composite: false };
+}
+
+export function detectSignature(raw: Buffer) {
+  return nameSignature(signatureOid(raw));
 }
 
 function connectPinned(pin: Pinned, port: number): Promise<tls.TLSSocket> {
@@ -149,6 +193,7 @@ export async function analyzeCert(pin: Pinned, port: number): Promise<CertAnalys
     return {
       signatureAlgorithm: sig.name,
       pqSignature: sig.pq,
+      compositeSignature: sig.composite,
       publicKeyAlgorithm,
       publicKeyDetail,
       issuer,

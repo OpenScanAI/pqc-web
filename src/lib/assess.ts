@@ -87,7 +87,9 @@ function gradeScan(scan: ScanResult): GradeOnly {
   }
 
   const sig = scan.certSig.toLowerCase();
-  if (sig.includes("rsa") || sig.includes("ecdsa")) {
+  if (/ml-dsa|slh-dsa/.test(sig)) {
+    fine.push(`Certificate signature is ${scan.certSig}, a post-quantum${sig.includes("composite") ? " composite" : ""} algorithm.`);
+  } else if (sig.includes("rsa") || sig.includes("ecdsa")) {
     later.push(
       `Certificate signature is ${scan.certSig}, which is classical. Public certificate authorities do not generally issue post-quantum certificates yet. Watch for ML-DSA certificates. Do not replace this certificate now.`
     );
