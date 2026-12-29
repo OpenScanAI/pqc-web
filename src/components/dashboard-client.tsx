@@ -2,6 +2,7 @@
 
 import { severityOf } from "@/lib/severity";
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { remediationFor } from "@/lib/remediation";
 import type { ScanResult } from "@/lib/scan";
 import { buildPdf } from "@/lib/pdf-report";
@@ -76,6 +77,7 @@ function EvidenceRow({ label, value, note }: { label: string; value: string; not
 }
 
 export default function DashboardClient() {
+  const t = useTranslations("dashboard");
   const [host, setHost] = useState("");
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
@@ -133,14 +135,14 @@ export default function DashboardClient() {
   return (
     <div className="mx-auto max-w-[1100px] px-6 py-16">
       <p className="mb-4 text-xs font-semibold uppercase tracking-[0.28em] text-[var(--text-muted)]">
-        Assessment dashboard
+        {t("eyebrow")}
       </p>
       <h1 className="mb-10 text-4xl font-semibold tracking-[-0.025em] md:text-5xl">
-        Grade a domain
+        {t("title")}
       </h1>
 
       <form onSubmit={runScan} className="flex max-w-[720px] flex-col gap-3 sm:flex-row">
-        <label htmlFor="dash-host" className="sr-only">Domain to assess</label>
+        <label htmlFor="dash-host" className="sr-only">{t("domainLabel")}</label>
         <input
           id="dash-host"
           type="text"
@@ -155,7 +157,7 @@ export default function DashboardClient() {
           disabled={loading}
           className="btn-push rounded-full bg-[var(--accent)] px-7 py-3.5 font-semibold text-[var(--accent-ink)] transition hover:opacity-85 disabled:opacity-60"
         >
-          {loading ? "Scanning..." : "Assess"}
+          {loading ? t("scanning") : t("assess")}
         </button>
       </form>
 
@@ -172,9 +174,9 @@ export default function DashboardClient() {
 
       {!result && !loading && !error && (
         <div className="mt-16 rounded-2xl border border-dashed border-[var(--border)] p-16 text-center">
-          <p className="font-mono text-sm text-[var(--text-muted)]">No scan yet.</p>
+          <p className="font-mono text-sm text-[var(--text-muted)]">{t("noScan")}</p>
           <p className="mt-2 text-sm text-[var(--text-muted)]">
-            Enter a public domain above to run a live TLS assessment.
+            {t("noScanHint")}
           </p>
         </div>
       )}
@@ -206,7 +208,7 @@ export default function DashboardClient() {
           {result.previous && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
               <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                Comparison with previous scan
+                {t("comparison")}
               </h2>
               <p className="text-sm">
                 Previous scan ({new Date(result.previous.scannedAt).toUTCString()}): grade{" "}
@@ -223,7 +225,7 @@ export default function DashboardClient() {
 
           {a.compliance && a.compliance.length > 0 && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Policy frameworks</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t("policy")}</h2>
               <ul className="space-y-3 text-sm">
                 {a.compliance.map((c) => (
                   <li key={c.framework}>
@@ -258,14 +260,14 @@ export default function DashboardClient() {
 
           {result.versions && result.handshake && remediationFor(result as unknown as ScanResult).length > 0 && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">How to fix it</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t("fix")}</h2>
               <div className="space-y-5">
                 {remediationFor(result as unknown as ScanResult).map((r) => (
                   <div key={r.code}>
                     <div className="mb-2 flex items-center justify-between gap-3 text-sm">
                       <span className="font-medium">{r.title} <span className="text-[var(--text-muted)]">({r.stack})</span></span>
                       <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(r.snippet)}>
-                        Copy
+                        {t("copy")}
                       </button>
                     </div>
                     <pre className="overflow-x-auto rounded-lg bg-[var(--bg)] p-3 font-mono text-xs">{r.snippet}</pre>
@@ -277,7 +279,7 @@ export default function DashboardClient() {
 
           {result.perAddress && result.perAddress.length > 1 && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Resolved addresses</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t("addresses")}</h2>
               <table className="w-full text-sm">
                 <tbody>
                   {result.perAddress.map((r) => (
@@ -293,7 +295,7 @@ export default function DashboardClient() {
 
           {result.ciphers && (result.ciphers.tls12.length > 0 || result.ciphers.tls13.length > 0) && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Accepted cipher suites</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t("ciphers")}</h2>
               <p className="font-mono text-xs text-[var(--text-muted)]">TLS 1.3</p>
               <p className="mb-3 font-mono text-sm">{result.ciphers.tls13.join(", ") || "none"}</p>
               <p className="font-mono text-xs text-[var(--text-muted)]">TLS 1.2</p>
@@ -303,7 +305,7 @@ export default function DashboardClient() {
 
           {result.groups && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Key exchange groups</h2>
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">{t("groups")}</h2>
               <table className="w-full text-sm">
                 <tbody>
                   {Object.entries(result.groups).map(([g, ok]) => (
@@ -319,7 +321,7 @@ export default function DashboardClient() {
 
           {result.changes && result.changes.length > 0 && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
-              <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">Since last scan</h2>
+              <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">{t("sinceLast")}</h2>
               <ul className="space-y-1 text-sm">
                 {result.changes.map((c, i) => (
                   <li key={i}>
@@ -333,7 +335,7 @@ export default function DashboardClient() {
 
           {/* Protocol analysis */}
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-            <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">TLS protocol analysis</h2>
+            <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">{t("tls")}</h2>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {Object.entries(result.versions ?? {}).map(([label, v]) => (
                 <div key={label} className="rounded-xl border border-[var(--border)] p-4">
@@ -349,7 +351,7 @@ export default function DashboardClient() {
 
           {/* Evidence */}
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-            <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Evidence</h2>
+            <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">{t("evidence")}</h2>
             <EvidenceRow label="Protocol" value={result.handshake?.protocol ?? "unknown"} note="Default client handshake" />
             <EvidenceRow label="Cipher suite" value={result.handshake?.cipher ?? "unknown"} note="Negotiated on TLS 1.3" />
             <EvidenceRow
@@ -376,7 +378,7 @@ export default function DashboardClient() {
           {/* Findings + remediation */}
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Findings</h2>
+              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">{t("findings")}</h2>
               {(
                 [
                   ["Drop", a.drop, "text-red-300"],
@@ -392,7 +394,7 @@ export default function DashboardClient() {
                   </ul>
                 </div>
               ))}
-              <h3 className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-emerald-300">Already fine</h3>
+              <h3 className="mb-2 font-mono text-xs uppercase tracking-[0.2em] text-emerald-300">{t("alreadyFine")}</h3>
               <ul className="list-disc pl-4 text-sm leading-relaxed">
                 {(a.fine.length ? a.fine : ["None."]).map((item, i) => (
                   <li key={i} className="mb-2">{item}</li>
@@ -400,7 +402,7 @@ export default function DashboardClient() {
               </ul>
             </div>
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
-              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">Remediation</h2>
+              <h2 className="mb-5 text-xl font-semibold tracking-[-0.01em]">{t("remediation")}</h2>
               <ul className="list-disc pl-4 text-sm leading-relaxed">
                 {(a.upgrade.length ? a.upgrade : ["No upgrade needed."]).map((item, i) => (
                   <li key={i} className="mb-3">{item}</li>

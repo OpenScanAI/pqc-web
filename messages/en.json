@@ -1,0 +1,45 @@
+{
+  "common": {
+    "language": "Language",
+    "runScan": "Run a scan"
+  },
+  "nav": {
+    "scanner": "Scanner",
+    "rpc": "RPC Scanner",
+    "chains": "PQ Chain Scorecard",
+    "intel": "PQC Intelligence",
+    "algorithms": "Algorithms",
+    "roadmap": "Migration Roadmap",
+    "resources": "Resources",
+    "reports": "Reports",
+    "api": "API",
+    "about": "About",
+    "main": "Main",
+    "mainMobile": "Main mobile"
+  },
+  "footer": {
+    "note": "Public HTTPS handshake only. Not a full cryptography audit."
+  },
+  "dashboard": {
+    "eyebrow": "Assessment dashboard",
+    "title": "Grade a domain",
+    "domainLabel": "Domain to assess",
+    "assess": "Assess",
+    "scanning": "Scanning...",
+    "noScan": "No scan yet.",
+    "noScanHint": "Enter a public domain above to run a live TLS assessment.",
+    "comparison": "Comparison with previous scan",
+    "policy": "Policy frameworks",
+    "fix": "How to fix it",
+    "copy": "Copy",
+    "addresses": "Resolved addresses",
+    "ciphers": "Accepted cipher suites",
+    "groups": "Key exchange groups",
+    "sinceLast": "Since last scan",
+    "tls": "TLS protocol analysis",
+    "evidence": "Evidence",
+    "findings": "Findings",
+    "alreadyFine": "Already fine",
+    "remediation": "Remediation"
+  }
+}
