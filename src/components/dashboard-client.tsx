@@ -13,6 +13,8 @@ interface Assessment {
   upgrade: string[];
   later: string[];
   fine: string[];
+  level?: string;
+  breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
 }
 
 interface ScanResponse {
@@ -208,6 +210,24 @@ export default function DashboardClient() {
                     ? `Regressed by ${result.previous.score - a.score} points.`
                     : "No change in score."}
               </p>
+            </div>
+          )}
+
+          {a.breakdown && a.breakdown.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-1 text-xl font-semibold tracking-[-0.01em]">
+                Score breakdown <span className="font-mono text-sm text-[var(--text-muted)]">· level {a.level}</span>
+              </h2>
+              <table className="mt-4 w-full text-sm">
+                <tbody>
+                  {a.breakdown.map((r) => (
+                    <tr key={r.check} className="border-t border-[var(--border)]">
+                      <td className="py-2">{r.check}{r.note ? <span className="text-[var(--text-muted)]"> · {r.note}</span> : null}</td>
+                      <td className="py-2 text-right font-mono">{r.max ? `${r.points}/${r.max}` : r.points || "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 

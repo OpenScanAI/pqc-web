@@ -45,8 +45,28 @@ function show(c?: Case) {
 const holds = (pred: (c: Case) => boolean) => expect(show(counterexample(pred))).toBeUndefined();
 
 describe(`assess() invariants, exhaustive over ${CASES.length} inputs`, () => {
-  it("I1 grade and score agree: A=100, B=70, C=40, UNKNOWN=0", () =>
-    holds(({ a }) => ({ A: 100, B: 70, C: 40, UNKNOWN: 0 })[a.grade] === a.score));
+  it("I1 A scores 100, UNKNOWN scores 0, every score is 0-100", () =>
+    holds(({ a }) => (a.grade !== "A" || a.score === 100) && (a.grade !== "UNKNOWN" || a.score === 0) && a.score >= 0 && a.score <= 100));
+  it("I1b breakdown points sum to the score and max sums to 100 (or 0 when unmeasured)", () =>
+    holds(({ a }) => {
+      const pts = a.breakdown.reduce((n, r) => n + r.points, 0);
+      const max = a.breakdown.reduce((n, r) => n + r.max, 0);
+      return pts === a.score && (a.grade === "UNKNOWN" ? max === 0 : max === 100);
+    }));
+  it("I1c score is monotonic: rejecting a legacy version or accepting TLS 1.3 never lowers it", () => {
+    const base = CASES.filter(({ scan }) => scan.source === "tls-probe");
+    const key = (s: ScanResult, o: Record<string, string>) =>
+      JSON.stringify([LABELS.map((l) => o[l] ?? st(s, l)), s.handshake.group, s.hybridOnly.ok]);
+    const byKey = new Map(base.map((c) => [key(c.scan, {}) + c.scan.certSig + c.scan.edge + c.scan.classicalOnly.ok, c]));
+    for (const c of base) {
+      for (const [l, good] of [["TLS 1.0", "rejected"], ["TLS 1.1", "rejected"], ["TLS 1.3", "accepted"]] as const) {
+        if (st(c.scan, l) !== "accepted" && st(c.scan, l) !== "rejected") continue;
+        if (st(c.scan, l) === good) continue;
+        const better = byKey.get(key(c.scan, { [l]: good }) + c.scan.certSig + c.scan.edge + c.scan.classicalOnly.ok);
+        if (better && better.a.grade !== "UNKNOWN" && c.a.grade !== "UNKNOWN") expect(better.a.score).toBeGreaterThanOrEqual(c.a.score);
+      }
+    }
+  });
 
   it("I2 grade A implies the default handshake used a PQ group", () =>
     holds(({ scan, a }) => a.grade !== "A" || isPq(scan.handshake.group)));

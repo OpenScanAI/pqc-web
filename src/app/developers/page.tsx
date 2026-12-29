@@ -89,7 +89,10 @@ python3 tls_pq_check.py example.com other-domain.com`}</Code>
               <li className="mb-2">Two forced probes isolate key exchange: one client offering only X25519, one offering only X25519MLKEM768. If the hybrid-only probe succeeds, the default handshake is inferred to negotiate the hybrid group, since TLS 1.3 servers select the strongest mutually supported group.</li>
               <li className="mb-2">The certificate signature algorithm is read from the certificate DER signature OID.</li>
               <li className="mb-2">Edge detection reads HTTP response headers (cf-ray, server, x-nf-request-id).</li>
-              <li className="mb-2">Grading: A = hybrid default, TLS 1.3 on, legacy off. B = modern TLS but hybrid missing or legacy on. C = classical-only posture with migration work required.</li>
+              <li className="mb-2">Score (0-100): hybrid PQ key exchange 40 (20 if supported but not default), TLS 1.3 accepted 30, TLS 1.0 rejected 15, TLS 1.1 rejected 15. Checks that could not be measured are left out and the rest rescaled to 100; the breakdown always sums to the score.</li>
+              <li className="mb-2">Readiness level: L0 endpoint did not answer, L1 legacy TLS accepted or no TLS 1.3, L2 modern TLS with classical key exchange, L3 hybrid supported but not default, L4 hybrid default with legacy off.</li>
+              <li className="mb-2">RPC endpoints: UNKNOWN (L0) when no JSON-RPC family answers. An A is capped at B (score at most 89, level L3) when the chain-layer verdict is classical or unusual, or the node returns JSON-RPC errors.</li>
+              <li className="mb-2">Grading (grade letters are unchanged; these rules are the caps): A = hybrid default, TLS 1.3 on, legacy off. B = modern TLS but hybrid missing or legacy on. C = classical-only posture with migration work required.</li>
             </ul>
           </Section>
 

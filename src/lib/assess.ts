@@ -1,6 +1,7 @@
 // Readiness classification from a ScanResult.
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
+import { scoreScan, levelFor, type BreakdownRow, type ReadinessLevel } from "./rubric";
 
 export interface Assessment {
   grade: "A" | "B" | "C" | "UNKNOWN";
@@ -11,9 +12,22 @@ export interface Assessment {
   upgrade: string[];
   later: string[];
   fine: string[];
+  /** Readiness level L0-L4 and the per-check points; points sum to `score`. */
+  level: ReadinessLevel;
+  breakdown: BreakdownRow[];
 }
 
 export function assess(scan: ScanResult): Assessment {
+  const a = gradeScan(scan);
+  if (a.grade === "UNKNOWN") return { ...a, score: 0, level: "L0", breakdown: [] };
+  const { score, breakdown } = scoreScan(scan);
+  const serverPq = scan.hybridOnly.ok || isPq(scan.handshake.group);
+  return { ...a, score, breakdown, level: levelFor(a.grade, serverPq) };
+}
+
+type GradeOnly = Omit<Assessment, "level" | "breakdown">;
+
+function gradeScan(scan: ScanResult): GradeOnly {
   const v = scan.versions;
   const drop: string[] = [];
   const upgrade: string[] = [];
