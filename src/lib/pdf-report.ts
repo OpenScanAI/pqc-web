@@ -33,6 +33,7 @@ export interface ReportData {
   issuer?: string;
   validTo?: string;
   edge?: string;
+  groups?: Record<string, boolean>;
   assessment?: Assessment;
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -161,6 +162,12 @@ export function buildPdf(data: ReportData): Blob {
     for (const r of a.breakdown) {
       bullet(`${r.check}${r.note ? ` - ${r.note}` : ""}: ${r.max ? `${r.points}/${r.max}` : r.points}`);
     }
+    y += 4;
+  }
+
+  if (data.groups) {
+    heading("Key exchange groups");
+    for (const [g, ok] of Object.entries(data.groups)) bullet(`${g}: ${ok ? "accepted" : "rejected"}`);
     y += 4;
   }
 

@@ -80,6 +80,16 @@ function gradeScan(scan: ScanResult): GradeOnly {
     );
   }
 
+  if (scan.groups && serverPq) {
+    const accepted = Object.entries(scan.groups).filter(([, ok]) => ok).map(([g]) => g);
+    fine.push(`Key exchange groups accepted: ${accepted.join(", ")}.`);
+    if (!scan.groups.MLKEM1024 && !scan.groups.SecP384r1MLKEM1024) {
+      later.push(
+        "No ML-KEM-1024 group is accepted. CNSA 2.0 requires ML-KEM-1024, so this server is not CNSA 2.0 compliant for key exchange."
+      );
+    }
+  }
+
   if (scan.classicalOnly.ok) {
     fine.push(
       "Classical X25519 is still accepted as a fallback. That is normal for older clients. Do not remove it yet."

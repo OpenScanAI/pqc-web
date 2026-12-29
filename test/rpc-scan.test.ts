@@ -288,3 +288,16 @@ describe("certificate findings in assess (#12)", () => {
     expect(assess(tlsResult({ cert: cert({ daysToExpiry: 10 }) })).upgrade.join(" ")).toMatch(/expires in 10/);
   });
 });
+
+describe("group findings in assess (#5)", () => {
+  it("lists accepted groups and notes the CNSA 2.0 gap without ML-KEM-1024", async () => {
+    const { assess } = await import("@/lib/assess");
+    const pq = { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" };
+    const g = { X25519: true, X25519MLKEM768: true, MLKEM1024: false, SecP384r1MLKEM1024: false };
+    const a = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, groups: g }));
+    expect(a.fine.join(" ")).toContain("X25519MLKEM768");
+    expect(a.later.join(" ")).toMatch(/CNSA 2.0/);
+    const b = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, groups: { ...g, MLKEM1024: true } }));
+    expect(b.later.join(" ")).not.toMatch(/CNSA 2.0/);
+  });
+});
