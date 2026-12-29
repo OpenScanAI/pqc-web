@@ -117,4 +117,14 @@ describe("fetchQsafeRankings", () => {
     });
     vi.unstubAllGlobals();
   });
+
+  it("does not rate XDC quantum-ready: it signs with ECDSA and has no production PQ", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("error", { status: 500 })));
+    const { chains } = await fetchQsafeRankings();
+    const xdc = chains.find((c) => c.id === "xdc")!;
+    expect(xdc.tier).toBe("at-risk");
+    const hash = chains.find((c) => c.id === "qrl")!;
+    expect(xdc.pqScore).toBeLessThan(hash.pqScore);
+    vi.unstubAllGlobals();
+  });
 });
