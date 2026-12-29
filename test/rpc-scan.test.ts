@@ -267,3 +267,13 @@ describe("rubric on RPC caps", () => {
     expect(a.breakdown.reduce((n, r) => n + r.points, 0)).toBe(a.score);
   });
 });
+
+describe("edgeFromHeaders", () => {
+  it("does not call nginx or an ELB a CDN edge, but keeps the Server header as a fact", async () => {
+    const { edgeFromHeaders } = await import("@/lib/scan");
+    expect(edgeFromHeaders(new Headers({ server: "nginx/1.24.0 (Ubuntu)" }))).toEqual({ edge: "unknown", server: "nginx/1.24.0 (Ubuntu)" });
+    expect(edgeFromHeaders(new Headers({ server: "awselb/2.0" })).edge).toBe("unknown");
+    expect(edgeFromHeaders(new Headers({ "cf-ray": "abc-LHR" })).edge).toBe("Cloudflare");
+    expect(edgeFromHeaders(new Headers({ "x-amz-cf-id": "x" })).edge).toBe("CloudFront");
+  });
+});
