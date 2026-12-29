@@ -1,5 +1,7 @@
 // Shared detailed PDF report builder used by the homepage scanner and
 // the dashboard. Client-side (jsPDF) so no backend rendering is needed.
+import { remediationFor } from "./remediation";
+import type { ScanResult } from "./scan";
 import { jsPDF } from "jspdf";
 
 interface Assessment {
@@ -174,6 +176,24 @@ export function buildPdf(data: ReportData): Blob {
       for (const t of c.unknown) bullet(`not measured: ${t}`, 6);
     }
     y += 4;
+  }
+
+  if ((data as { versions?: unknown }).versions && (data as { handshake?: unknown }).handshake) {
+    const fixes = remediationFor(data as unknown as ScanResult);
+    if (fixes.length) {
+      heading("Appendix: configuration fixes");
+      for (const f of fixes) {
+        bullet(`${f.title} (${f.stack})`);
+        doc.setFont("courier", "normal");
+        doc.setFontSize(8);
+        for (const line of f.snippet.split("\n")) {
+          ensureSpace(5);
+          doc.text(line.slice(0, 95), margin + 8, y);
+          y += 4;
+        }
+        y += 3;
+      }
+    }
   }
 
   if (data.groups) {
