@@ -80,6 +80,7 @@ interface ScanResponse {
     limitations: string[];
     level?: string;
     breakdown?: Array<{ check: string; points: number; max: number; note?: string }>;
+  compliance?: Array<{ framework: string; status: string; failed: string[]; unknown: string[] }>;
   };
   previous?: { id: string; scannedAt: string; grade: string; score: number } | null;
 }
@@ -209,6 +210,23 @@ export default function RpcScannerClient() {
                 : ""}
             </p>
           </section>
+
+          {a.compliance && a.compliance.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Policy frameworks</h2>
+              <ul className="space-y-3 text-sm">
+                {a.compliance.map((c) => (
+                  <li key={c.framework}>
+                    <span className="font-medium">{c.framework}</span>{" "}
+                    <span className="font-mono text-xs uppercase text-[var(--text-muted)]">{c.status}</span>
+                    {[...c.failed.map((t) => `fails: ${t}`), ...c.unknown.map((t) => `not measured: ${t}`)].map((t) => (
+                      <div key={t} className="text-[var(--text-muted)]">{t}</div>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {a.breakdown && a.breakdown.length > 0 && (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">

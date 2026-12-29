@@ -1,6 +1,7 @@
 // Readiness classification from a ScanResult.
 import type { ScanResult } from "./scan";
 import { isPq } from "./scan";
+import { evaluateCompliance, type ComplianceResult } from "./compliance";
 import { scoreScan, levelFor, type BreakdownRow, type ReadinessLevel } from "./rubric";
 
 export interface Assessment {
@@ -15,17 +16,19 @@ export interface Assessment {
   /** Readiness level L0-L4 and the per-check points; points sum to `score`. */
   level: ReadinessLevel;
   breakdown: BreakdownRow[];
+  /** Result per policy framework (NIST IR 8547, CNSA 2.0, FIPS 140-3 algorithms). */
+  compliance: ComplianceResult[];
 }
 
 export function assess(scan: ScanResult): Assessment {
   const a = gradeScan(scan);
-  if (a.grade === "UNKNOWN") return { ...a, score: 0, level: "L0", breakdown: [] };
+  if (a.grade === "UNKNOWN") return { ...a, score: 0, level: "L0", breakdown: [], compliance: [] };
   const { score, breakdown } = scoreScan(scan);
   const serverPq = scan.hybridOnly.ok || isPq(scan.handshake.group);
-  return { ...a, score, breakdown, level: levelFor(a.grade, serverPq) };
+  return { ...a, score, breakdown, level: levelFor(a.grade, serverPq), compliance: evaluateCompliance(scan) };
 }
 
-type GradeOnly = Omit<Assessment, "level" | "breakdown">;
+type GradeOnly = Omit<Assessment, "level" | "breakdown" | "compliance">;
 
 function gradeScan(scan: ScanResult): GradeOnly {
   const v = scan.versions;
