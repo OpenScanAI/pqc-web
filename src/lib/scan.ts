@@ -31,6 +31,8 @@ export interface AddressResult {
   tls13: boolean;
   pq: boolean;
   group?: string;
+  /** false: no connection could be made, so tls13/pq were not measured. */
+  reachable?: boolean;
 }
 
 const MAX_ADDRESSES = 8;
@@ -226,7 +228,7 @@ async function probeVersion(
     return { status: "accepted", detail: proto ?? undefined };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (/timeout|timed out|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(msg)) {
+    if (/timeout|timed out|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH/i.test(msg)) {
       return { status: "unreachable", detail: msg };
     }
     if (/alert|handshake|wrong version|no protocols|sslv3|tlsv1 alert/i.test(msg)) {
@@ -533,7 +535,8 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
             probeHandshake(p, port, "X25519MLKEM768"),
           ]);
           const group = hs.group ?? (hy.ok ? "X25519MLKEM768" : hs.ok ? "X25519" : undefined);
-          return { ip, tls13: t13.status === "accepted", pq: hy.ok || isPq(hs.group), group };
+          const reachable = !(t13.status === "unreachable" && !hs.ok && !hy.ok);
+          return { ip, tls13: t13.status === "accepted", pq: hy.ok || isPq(hs.group), group, reachable };
         })
       ))
     );
