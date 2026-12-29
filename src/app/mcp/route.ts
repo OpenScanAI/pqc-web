@@ -3,7 +3,7 @@ import { scan, parseTarget, ScannerUnavailableError, TargetRefusedError } from "
 import { assess } from "@/lib/assess";
 import { clientKey } from "@/lib/client-key";
 import { getScan, saveScan, type StoredScan } from "@/lib/history";
-import { diffScans } from "@/lib/diff";
+import { diffStored, type StoredPayload } from "@/lib/diff";
 import { getQsafeCached } from "@/lib/qsafe-cache";
 import type { ScanResult } from "@/lib/scan";
 import type { Assessment } from "@/lib/assess";
@@ -194,17 +194,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       if (!current) return textResult(`Scan ${currentId} not found.`);
       if (!previous) return textResult(`Scan ${previousId} not found.`);
 
-      const currentData = (current.data as unknown) as StoredScanData;
-      const previousData = (previous.data as unknown) as StoredScanData;
-      const currentScan = currentData.scan;
-      const currentAssessment = currentData.assessment;
-      const previousScan = previousData.scan;
-      const previousAssessment = previousData.assessment;
-
-      const changes = diffScans({
-        previous: { scan: previousScan, assessment: previousAssessment },
-        current: { scan: currentScan, assessment: currentAssessment },
-      });
+      const changes = diffStored(previous.data as StoredPayload, current.data as StoredPayload);
       return jsonResult({ currentId, previousId, changes });
     }
 
