@@ -301,3 +301,17 @@ describe("group findings in assess (#5)", () => {
     expect(b.later.join(" ")).not.toMatch(/CNSA 2.0/);
   });
 });
+
+describe("per-address consistency (#15)", () => {
+  it("warns when one address lacks hybrid PQ", async () => {
+    const { assess } = await import("@/lib/assess");
+    const pq = { ok: true, protocol: "TLSv1.3", cipher: "x", group: "X25519MLKEM768" };
+    const mixed = [
+      { ip: "1.1.1.1", tls13: true, pq: true, group: "X25519MLKEM768" },
+      { ip: "2.2.2.2", tls13: true, pq: false, group: "X25519" },
+    ];
+    const a = assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: mixed }));
+    expect(a.upgrade.join(" ")).toMatch(/disagree.*1\.1\.1\.1.*2\.2\.2\.2/);
+    expect(assess(tlsResult({ handshake: pq, hybridOnly: { ok: true }, perAddress: [mixed[0], { ...mixed[0], ip: "3.3.3.3" }] })).upgrade.join(" ")).not.toMatch(/disagree/);
+  });
+});
