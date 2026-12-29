@@ -4,6 +4,7 @@ import tls from "node:tls";
 import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
+import { TLS12_SUITES, TLS13_SUITES, type CipherSupport } from "./ciphers";
 import { analyzeCert, type CertAnalysis } from "./cert";
 
 export interface VersionResult {
@@ -46,6 +47,8 @@ export interface ScanResult {
   groups?: Record<string, boolean>;
   /** TLS 1.3 and PQ result per resolved address (first address is the full probe). */
   perAddress?: AddressResult[];
+  /** Cipher suites accepted per version (one suite offered at a time). */
+  ciphers?: CipherSupport;
   /** True when more than MAX_ADDRESSES resolved and the rest were skipped. */
   addressesCapped?: boolean;
   issuer: string;
@@ -217,6 +220,36 @@ async function probeVersion(
     }
     return { status: "unclear", detail: msg };
   }
+}
+
+/** Offer one suite at a time; a suite this OpenSSL lacks throws and counts as not accepted. */
+async function probeCipher(pin: Pinned, port: number, version: "TLSv1.2" | "TLSv1.3", suite: string): Promise<boolean> {
+  try {
+    const socket = await connect(pin, {
+      port,
+      minVersion: version,
+      maxVersion: version,
+      ciphers: version === "TLSv1.2" ? `${suite}:@SECLEVEL=0` : suite,
+    });
+    socket.end();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function enumerateCiphers(pin: Pinned, port: number, tls12: boolean, tls13: boolean): Promise<CipherSupport> {
+  const jobs: Array<{ v: "TLSv1.2" | "TLSv1.3"; suite: string }> = [
+    ...(tls13 ? TLS13_SUITES.map((suite) => ({ v: "TLSv1.3" as const, suite })) : []),
+    ...(tls12 ? TLS12_SUITES.map((suite) => ({ v: "TLSv1.2" as const, suite })) : []),
+  ];
+  const out: CipherSupport = { tls12: [], tls13: [] };
+  for (let i = 0; i < jobs.length; i += 5) {
+    const batch = jobs.slice(i, i + 5);
+    const ok = await Promise.all(batch.map((j) => probeCipher(pin, port, j.v, j.suite)));
+    batch.forEach((j, k) => ok[k] && out[j.v === "TLSv1.2" ? "tls12" : "tls13"].push(j.suite));
+  }
+  return out;
 }
 
 async function probeHandshake(
@@ -466,6 +499,8 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     batch.forEach((g, j) => (groups[g] = res[j].ok));
   }
 
+  const ciphers = await enumerateCiphers(pin, port, v12.status === "accepted", v13.status === "accepted");
+
   // Same checks on every other resolved address (SNI stays the host name).
   const addrs = [...new Set(resolution.addresses)];
   const perAddress: AddressResult[] = [
@@ -522,6 +557,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     cert: cert.cert,
     groups,
     perAddress,
+    ciphers,
     addressesCapped: addrs.length > MAX_ADDRESSES,
     issuer: cert.issuer,
     validTo: cert.validTo,
