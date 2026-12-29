@@ -82,6 +82,29 @@ export default function DashboardClient() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResponse | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [tracked, setTracked] = useState<{ id: string; findingCode: string; owner: string; due: string; status: string; overdue: boolean }[]>([]);
+
+  const target = result?.target;
+  useEffect(() => {
+    if (!target) return;
+    fetch(`/api/remediations?target=${encodeURIComponent(target)}`)
+      .then((r) => r.json()).then((d) => setTracked(d.items ?? [])).catch(() => undefined);
+  }, [target]);
+
+  async function trackFinding(findingCode: string) {
+    const owner = window.prompt("Owner (name or team)?")?.trim();
+    const due = owner ? window.prompt("Due date (YYYY-MM-DD)?")?.trim() : undefined;
+    if (!owner || !due) return;
+    const res = await fetch("/api/remediations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target, findingCode, owner, due }),
+    });
+    const data = await res.json();
+    if (!data.ok) return setError(data.error ?? "Could not track item.");
+    const list = await fetch(`/api/remediations?target=${encodeURIComponent(target ?? "")}`).then((r) => r.json());
+    setTracked(list.items ?? []);
+  }
 
   async function runScan(e: React.FormEvent) {
     e.preventDefault();
@@ -264,14 +287,36 @@ export default function DashboardClient() {
                   <div key={r.code}>
                     <div className="mb-2 flex items-center justify-between gap-3 text-sm">
                       <span className="font-medium">{r.title} <span className="text-[var(--text-muted)]">({r.stack})</span></span>
-                      <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(r.snippet)}>
-                        Copy
-                      </button>
+                      <span className="flex gap-3">
+                        <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(r.snippet)}>
+                          Copy
+                        </button>
+                        <button type="button" className="text-xs underline" onClick={() => trackFinding(r.code)}>
+                          Track this
+                        </button>
+                      </span>
                     </div>
                     <pre className="overflow-x-auto rounded-lg bg-[var(--bg)] p-3 font-mono text-xs">{r.snippet}</pre>
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {tracked.length > 0 && (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8">
+              <h2 className="mb-4 text-xl font-semibold tracking-[-0.01em]">Tracked fixes</h2>
+              <ul className="space-y-2 text-sm">
+                {tracked.map((t) => (
+                  <li key={t.id} className="flex justify-between gap-3">
+                    <span className="font-mono">{t.findingCode}</span>
+                    <span>{t.owner}</span>
+                    <span className={t.overdue ? "text-red-400" : "text-[var(--text-muted)]"}>
+                      {t.status === "closed" ? "fixed (verified by scan)" : `due ${t.due}${t.overdue ? " - overdue" : ""}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
