@@ -34,6 +34,8 @@ const GRADE_STYLES: Record<string, string> = {
   UNKNOWN: "text-slate-400",
 };
 
+const MAX_HOSTS = 25;
+
 export default function BatchClient() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -41,6 +43,41 @@ export default function BatchClient() {
   const [batchId, setBatchId] = useState("");
   const [batch, setBatch] = useState<Batch | null>(null);
   const [progress, setProgress] = useState<BatchProgress | null>(null);
+  const [apex, setApex] = useState("");
+  const [discovering, setDiscovering] = useState(false);
+  const [found, setFound] = useState<{ names: string[]; truncated: boolean } | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+
+  async function findSubdomains() {
+    setDiscovering(true);
+    setError("");
+    setFound(null);
+    try {
+      const res = await fetch(`/api/scan/discover?domain=${encodeURIComponent(apex.trim())}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error ?? "Discovery failed.");
+      setFound({ names: data.names, truncated: data.truncated });
+      setPicked(new Set(data.names.slice(0, MAX_HOSTS)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Discovery failed.");
+    } finally {
+      setDiscovering(false);
+    }
+  }
+
+  function togglePicked(name: string) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else if (next.size < MAX_HOSTS) next.add(name);
+      return next;
+    });
+  }
+
+  function addPicked() {
+    const existing = input.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+    setInput([...new Set([...existing, ...picked])].join("\n"));
+  }
 
   async function startBatch(e: React.FormEvent) {
     e.preventDefault();
@@ -108,6 +145,61 @@ export default function BatchClient() {
       <h1 className="mb-10 text-4xl font-semibold tracking-[-0.025em] md:text-5xl">
         Scan many hosts
       </h1>
+
+      <div className="mb-8 max-w-[720px]">
+        <label htmlFor="apex" className="sr-only">Domain to discover subdomains for</label>
+        <div className="flex gap-3">
+          <input
+            id="apex"
+            value={apex}
+            onChange={(e) => setApex(e.target.value)}
+            placeholder="example.com"
+            className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-3 text-[var(--text)] placeholder:text-slate-500 focus:border-[var(--accent)] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={findSubdomains}
+            disabled={discovering || !apex.trim()}
+            className="btn-push rounded-full border border-[var(--border)] px-6 py-3 font-semibold transition hover:opacity-85 disabled:opacity-60"
+          >
+            {discovering ? "Searching..." : "Find subdomains"}
+          </button>
+        </div>
+        {found && (
+          <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            {found.names.length === 0 ? (
+              <p className="text-sm text-[var(--text-muted)]">No subdomains found in Certificate Transparency logs.</p>
+            ) : (
+              <>
+                <ul className="grid max-h-60 gap-1 overflow-y-auto text-sm sm:grid-cols-2">
+                  {found.names.map((n) => (
+                    <li key={n}>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={picked.has(n)} onChange={() => togglePicked(n)} />
+                        <span className="truncate font-mono">{n}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-4 flex items-center justify-between gap-3 text-xs text-[var(--text-muted)]">
+                  <span>
+                    {picked.size} selected (max {MAX_HOSTS} per batch)
+                    {found.truncated ? ". List capped at 100 names." : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addPicked}
+                    disabled={picked.size === 0}
+                    className="btn-push rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-[var(--accent-ink)] disabled:opacity-60"
+                  >
+                    Add to batch
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       <form onSubmit={startBatch} className="flex max-w-[720px] flex-col gap-3">
         <label htmlFor="batch-hosts" className="sr-only">Domains to scan</label>
