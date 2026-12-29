@@ -360,6 +360,36 @@ export function parseTarget(rawTarget: string): { host: string; port: number; ta
   return { host, port, target: `${host}:${port}` };
 }
 
+async function remoteProbe(host: string, port: number): Promise<ScanResult> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    const res = await fetch(`${process.env.SCANNER_URL!.replace(/\/$/, "")}/api/probe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.SCANNER_TOKEN}` },
+      body: JSON.stringify({ host, port }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`probe service returned ${res.status}`);
+    const r = (await res.json()) as ScanResult;
+    if (!r?.versions || !r.handshake) throw new Error("probe service returned an unexpected body");
+    return r;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The probe service result wins; Radar is only a cross-check on the key exchange. */
+export function mergeProbe(probe: ScanResult, radar?: ScanResult): ScanResult {
+  const limitations = [...(probe.limitations ?? [])];
+  if (radar && radar.hybridOnly.ok !== (probe.hybridOnly.ok || isPq(probe.handshake.group))) {
+    limitations.push(
+      `Cloudflare Radar and the probe service disagree on hybrid key exchange (Radar: ${radar.handshake.group ?? "none"}; probe: ${probe.handshake.group ?? "none"}). Radar measures from its own vantage point.`
+    );
+  }
+  return { ...probe, limitations };
+}
+
 export async function scan(rawTarget: string): Promise<ScanResult> {
   const { host, port, target } = parseTarget(rawTarget);
 
@@ -369,7 +399,20 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
   }
   const pin: Pinned = { host, addr: resolution.addresses[0] };
 
-  if (isWorkersRuntime()) return radarScan(pin, port, target);
+  if (isWorkersRuntime()) {
+    // Full probe on an external Node service when configured; Radar otherwise
+    // or when the service fails.
+    if (process.env.SCANNER_URL && process.env.SCANNER_TOKEN) {
+      try {
+        const probe = await remoteProbe(host, port);
+        const radar = await radarScan(pin, port, target).catch(() => undefined);
+        return mergeProbe(probe, radar);
+      } catch {
+        // fall through to Radar
+      }
+    }
+    return radarScan(pin, port, target);
+  }
 
   // All probes are independent: run them in one round, not two.
   const [v10, v11, v12, v13, handshake, classicalOnly, hybridOnly, cert, edgeInfo] = await Promise.all([
