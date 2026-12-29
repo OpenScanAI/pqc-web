@@ -133,7 +133,7 @@ export function assessRpc(input: {
       level: "L0",
       breakdown: [],
       label: "Not a working RPC endpoint",
-      summary: `The endpoint ${why.replace(/\.$/, "")}. No readiness grade is given for an endpoint that is not serving JSON-RPC.`,
+      summary: `${rpc.requiresAuth ? "The endpoint " : ""}${why.replace(/\.$/, "")}. No readiness grade is given for an endpoint that is not serving JSON-RPC.`,
       evidenceLines,
       limitations,
     };
