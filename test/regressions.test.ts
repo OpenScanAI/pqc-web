@@ -47,6 +47,8 @@ describe("45aac8f: TLS 1.0/1.1 rejection was coloured as a failure", () => {
 // fails according to the forced group / version it was asked for.
 type Behaviour = { error?: string; groups: Set<string>; versions: Set<string> };
 const world: Behaviour = { groups: new Set(), versions: new Set() };
+// The raw ClientHello probe opens real TCP sockets, which these TLS-level mocks do not cover.
+vi.mock("@/lib/clienthello", async (orig) => ({ ...(await orig<object>()), probeInterop: async () => undefined }));
 vi.mock("node:dns/promises", () => ({ default: { lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]) } }));
 vi.mock("node:https", () => ({
   default: { request: vi.fn(() => { const r = new EventEmitter() as EventEmitter & Record<string, unknown>; r.end = () => queueMicrotask(() => r.emit("error", new Error("x"))); r.destroy = () => r; return r; }) },

@@ -4,6 +4,7 @@ import tls from "node:tls";
 import https from "node:https";
 import dns from "node:dns/promises";
 import ipaddr from "./ip";
+import { probeInterop, type Interop } from "./clienthello";
 import { TLS12_SUITES, TLS13_SUITES, type CipherSupport } from "./ciphers";
 import { analyzeCert, type CertAnalysis } from "./cert";
 
@@ -49,6 +50,8 @@ export interface ScanResult {
   perAddress?: AddressResult[];
   /** Cipher suites accepted per version (one suite offered at a time). */
   ciphers?: CipherSupport;
+  /** HelloRetryRequest and key-share interoperability results; absent when not measured. */
+  interop?: Interop;
   /** True when more than MAX_ADDRESSES resolved and the rest were skipped. */
   addressesCapped?: boolean;
   issuer: string;
@@ -88,6 +91,16 @@ interface RadarSupport {
   kexName: string;
   pq: boolean;
   bugs?: Record<string, boolean>;
+}
+
+/** Radar names its implementation-bug flags; map the three key-share ones. */
+function radarInterop(bugs?: Record<string, boolean>): Interop | undefined {
+  if (!bugs || !("hrrFailure" in bugs || "splitClientHello" in bugs || "unknownKeyshare" in bugs)) return undefined;
+  return {
+    hrrFailure: bugs.hrrFailure,
+    splitClientHelloFailure: bugs.splitClientHello,
+    unknownKeyshareFailure: bugs.unknownKeyshare,
+  };
 }
 
 async function radarScan(pin: Pinned, port: number, target: string): Promise<ScanResult> {
@@ -141,6 +154,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     certSig: "",
     issuer: "",
     validTo: "",
+    interop: radarInterop(r.bugs),
     edge,
     server,
     hsts,
@@ -499,6 +513,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     batch.forEach((g, j) => (groups[g] = res[j].ok));
   }
 
+  const interop = v13.status === "accepted" ? await probeInterop(pin, port).catch(() => undefined) : undefined;
   const ciphers = await enumerateCiphers(pin, port, v12.status === "accepted", v13.status === "accepted");
 
   // Same checks on every other resolved address (SNI stays the host name).
@@ -558,6 +573,7 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     groups,
     perAddress,
     ciphers,
+    interop,
     addressesCapped: addrs.length > MAX_ADDRESSES,
     issuer: cert.issuer,
     validTo: cert.validTo,

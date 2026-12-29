@@ -84,6 +84,15 @@ function gradeScan(scan: ScanResult): GradeOnly {
     );
   }
 
+  const io = scan.interop;
+  if (io) {
+    if (io.hrrFailure) upgrade.push("The server answers a ClientHello that offers a hybrid group without a matching key share with a TLS alert instead of a HelloRetryRequest. Fix key-share negotiation.");
+    else if (io.hrrRequired) later.push("A client that sends only an X25519 key share needs a HelloRetryRequest to reach the hybrid group (one extra round trip). Browsers that send the hybrid share first avoid it.");
+    if (io.splitClientHelloFailure) upgrade.push("The server fails on a ClientHello larger than 1500 bytes or split across TCP segments. Hybrid ML-KEM hellos are about 1.2 KB larger, so look for a middlebox or old TLS stack.");
+    if (io.unknownKeyshareFailure) upgrade.push("The server rejects a ClientHello that includes a key share for an unknown group. TLS 1.3 requires servers to ignore it.");
+    if (io.hrrFailure === false && io.splitClientHelloFailure === false && io.unknownKeyshareFailure === false) fine.push("Key-share interoperability checks passed (HelloRetryRequest, large ClientHello, unknown key share).");
+  }
+
   if (scan.ciphers) {
     const all = [...scan.ciphers.tls13, ...scan.ciphers.tls12];
     const by = (c: string) => all.filter((n) => classifyCipher(n) === c);
