@@ -3,7 +3,7 @@ import { evmChainLabel, EVM_CHAINS } from "@/lib/rpc-detect";
 import { analyzeHeaders } from "@/lib/rpc-headers";
 import { evaluateStandards } from "@/lib/pqc-standards";
 import { assessRpc } from "@/lib/rpc-assess";
-import { validateRpcUrl } from "@/lib/rpc-scan";
+import { validateRpcUrl, redactRpcUrl } from "@/lib/rpc-scan";
 import type { ScanResult } from "@/lib/scan";
 import type { CertAnalysis } from "@/lib/cert";
 import type { RpcIdentity } from "@/lib/rpc-detect";
@@ -201,5 +201,13 @@ describe("assessRpc", () => {
       standards: [],
     });
     expect(a.limitations.some((l) => l.includes("No JSON-RPC family"))).toBe(true);
+  });
+});
+
+describe("redactRpcUrl", () => {
+  it("strips path and query so API keys never reach storage", () => {
+    expect(redactRpcUrl("https://host.example/v3/SECRETKEY")).toBe("https://host.example/…");
+    expect(redactRpcUrl("https://host.example:8545/?apikey=SECRET")).toBe("https://host.example:8545/…");
+    expect(redactRpcUrl("https://host.example")).toBe("https://host.example");
   });
 });

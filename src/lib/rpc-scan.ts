@@ -45,6 +45,13 @@ export function validateRpcUrl(raw: string): { url?: string; host?: string; port
   return { url: withScheme, host: parsed.hostname.toLowerCase(), port, path };
 }
 
+/** Drop path and query (API keys live there) so the URL is safe to store or return. */
+export function redactRpcUrl(url: string): string {
+  const u = new URL(url);
+  const hasSecret = u.pathname !== "/" || u.search !== "";
+  return `${u.protocol}//${u.host}${hasSecret ? "/…" : ""}`;
+}
+
 export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
   const { url, host, port, path, error } = validateRpcUrl(rawUrl);
   if (error || !url || !host || !port || !path) {
@@ -95,7 +102,7 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
   return {
     ok: true,
     target: `${host}:${port}`,
-    url,
+    url: redactRpcUrl(url),
     scannedAt: new Date().toISOString(),
     rpc,
     chainLayer,
