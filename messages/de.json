@@ -1,0 +1,45 @@
+{
+  "common": {
+    "language": "Sprache",
+    "runScan": "Scan starten"
+  },
+  "nav": {
+    "scanner": "Scanner",
+    "rpc": "RPC-Scanner",
+    "chains": "PQ-Chain-Scorecard",
+    "intel": "PQC-Intelligence",
+    "algorithms": "Algorithmen",
+    "roadmap": "Migrations-Roadmap",
+    "resources": "Ressourcen",
+    "reports": "Berichte",
+    "api": "API",
+    "about": "Über uns",
+    "main": "Hauptnavigation",
+    "mainMobile": "Hauptnavigation mobil"
+  },
+  "footer": {
+    "note": "Nur öffentlicher HTTPS-Handshake. Kein vollständiges Kryptografie-Audit."
+  },
+  "dashboard": {
+    "eyebrow": "Bewertungs-Dashboard",
+    "title": "Eine Domain bewerten",
+    "domainLabel": "Zu bewertende Domain",
+    "assess": "Bewerten",
+    "scanning": "Scan läuft...",
+    "noScan": "Noch kein Scan.",
+    "noScanHint": "Geben Sie oben eine öffentliche Domain ein, um eine Live-TLS-Bewertung zu starten.",
+    "comparison": "Vergleich mit dem vorherigen Scan",
+    "policy": "Richtlinien-Frameworks",
+    "fix": "So beheben Sie es",
+    "copy": "Kopieren",
+    "addresses": "Aufgelöste Adressen",
+    "ciphers": "Akzeptierte Cipher Suites",
+    "groups": "Schlüsselaustausch-Gruppen",
+    "sinceLast": "Seit dem letzten Scan",
+    "tls": "TLS-Protokollanalyse",
+    "evidence": "Nachweise",
+    "findings": "Befunde",
+    "alreadyFine": "Bereits in Ordnung",
+    "remediation": "Behebung"
+  }
+}

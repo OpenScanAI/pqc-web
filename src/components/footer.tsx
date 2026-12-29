@@ -1,9 +1,12 @@
-export default function Footer() {
+import { getTranslations } from "next-intl/server";
+
+export default async function Footer() {
+  const t = await getTranslations("footer");
   return (
     <footer className="border-t border-[var(--border)]">
       <div className="mx-auto flex max-w-[1400px] flex-col gap-4 px-6 py-10 text-sm text-[var(--text-muted)] md:flex-row md:items-center md:justify-between">
         <p className="font-mono">PQCScan<span className="text-[var(--accent)]">X</span></p>
-        <p>Public HTTPS handshake only. Not a full cryptography audit.</p>
+        <p>{t("note")}</p>
         <a
           href="https://github.com/XDCIndia/pqc-web"
           target="_blank"
