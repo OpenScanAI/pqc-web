@@ -327,3 +327,27 @@ describe("mergeProbe (#3)", () => {
     expect(mergeProbe(probe, probe).limitations).toEqual([]);
   });
 });
+
+describe("HSTS and HTTP/3 (#26)", () => {
+  it("parses HSTS and Alt-Svc", async () => {
+    const { parseHsts, advertisesHttp3 } = await import("@/lib/scan");
+    expect(parseHsts("max-age=31536000; includeSubDomains; preload")).toEqual({ maxAge: 31536000, includeSubDomains: true, preload: true });
+    expect(parseHsts('max-age="600"')).toEqual({ maxAge: 600, includeSubDomains: false, preload: false });
+    expect(parseHsts("includeSubDomains")).toBeUndefined();
+    expect(parseHsts(null)).toBeUndefined();
+    expect(advertisesHttp3('h3=":443"; ma=86400, h3-29=":443"')).toBe(true);
+    expect(advertisesHttp3('h2=":443"')).toBe(false);
+  });
+  it("flags missing and short HSTS, notes HTTP/3, and stays quiet when headers were not read", async () => {
+    const { assess } = await import("@/lib/assess");
+    const none = assess(tlsResult({ edge: "unknown", server: "nginx" }));
+    expect(none.upgrade.join(" ")).toMatch(/Strict-Transport-Security is missing/);
+    const short = assess(tlsResult({ server: "nginx", hsts: { maxAge: 600, includeSubDomains: false, preload: false }, http3: true }));
+    expect(short.upgrade.join(" ")).toMatch(/max-age is 600/);
+    expect(short.later.join(" ")).toMatch(/HTTP\/3/);
+    const unread = assess(tlsResult({ edge: "unknown" }));
+    expect(unread.upgrade.join(" ")).not.toMatch(/Strict-Transport/);
+    const good = assess(tlsResult({ server: "nginx", hsts: { maxAge: 31536000, includeSubDomains: true, preload: false } }));
+    expect(good.fine.join(" ")).toMatch(/HSTS is set/);
+  });
+});

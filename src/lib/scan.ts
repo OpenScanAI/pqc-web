@@ -53,6 +53,10 @@ export interface ScanResult {
   edge: string;
   /** Raw HTTP Server header, a fact only; says nothing about TLS termination. */
   server?: string;
+  /** Parsed Strict-Transport-Security header; undefined when absent or not measured. */
+  hsts?: HstsInfo;
+  /** Alt-Svc advertises HTTP/3. PQ over QUIC is not measured. */
+  http3?: boolean;
   error?: string;
   /** Which engine produced the result. */
   source?: "tls-probe" | "radar";
@@ -116,7 +120,7 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
   }
 
   const unmeasured: VersionResult = { status: "unmeasured" };
-  const { edge, server } = await edgePromise;
+  const { edge, server, hsts, http3 } = await edgePromise;
   const bugs = Object.entries(r.bugs ?? {})
     .filter(([, v]) => v)
     .map(([k]) => k);
@@ -136,6 +140,8 @@ async function radarScan(pin: Pinned, port: number, target: string): Promise<Sca
     validTo: "",
     edge,
     server,
+    hsts,
+    http3,
     source: "radar",
     limitations: [
       "Key exchange measured by Cloudflare Radar. TLS 1.0-1.2 support, forced-group probes and certificate details were not measured.",
@@ -299,7 +305,30 @@ async function edgeHeaders(pin: Pinned, port: number): Promise<Headers> {
  * (nginx, awselb) names a reverse proxy, not an edge, so it is reported as a
  * fact in `server` and makes no claim about where TLS terminates.
  */
-export function edgeFromHeaders(h: Headers): { edge: string; server?: string } {
+export interface HstsInfo {
+  maxAge: number;
+  includeSubDomains: boolean;
+  preload: boolean;
+}
+
+/** Parse a Strict-Transport-Security header; undefined when absent or without max-age. */
+export function parseHsts(value: string | null | undefined): HstsInfo | undefined {
+  if (!value) return undefined;
+  const m = /(?:^|;)\s*max-age\s*=\s*"?(\d+)"?/i.exec(value);
+  if (!m) return undefined;
+  return {
+    maxAge: Number(m[1]),
+    includeSubDomains: /(?:^|;)\s*includeSubDomains\s*(?:;|$)/i.test(value),
+    preload: /(?:^|;)\s*preload\s*(?:;|$)/i.test(value),
+  };
+}
+
+/** True when Alt-Svc advertises HTTP/3 (h3 or a draft h3-NN). */
+export function advertisesHttp3(altSvc: string | null | undefined): boolean {
+  return !!altSvc && /(?:^|[\s,])h3(?:-\d+)?\s*=/i.test(altSvc);
+}
+
+export function edgeFromHeaders(h: Headers): { edge: string; server?: string; hsts?: HstsInfo; http3?: boolean } {
   const server = h.get("server")?.replace("()", "").trim() || undefined;
   const sv = server?.toLowerCase();
   let edge = "unknown";
@@ -309,10 +338,10 @@ export function edgeFromHeaders(h: Headers): { edge: string; server?: string } {
   else if (h.get("x-vercel-id") || sv === "vercel") edge = "Vercel";
   else if (h.get("x-fastly-request-id")) edge = "Fastly";
   else if (sv?.startsWith("akamaighost") || h.get("x-akamai-transformed")) edge = "Akamai";
-  return { edge, server };
+  return { edge, server, hsts: parseHsts(h.get("strict-transport-security")), http3: advertisesHttp3(h.get("alt-svc")) || undefined };
 }
 
-async function detectEdge(pin: Pinned, port: number): Promise<{ edge: string; server?: string }> {
+async function detectEdge(pin: Pinned, port: number): Promise<ReturnType<typeof edgeFromHeaders>> {
   try {
     return edgeFromHeaders(await edgeHeaders(pin, port));
   } catch {
@@ -498,6 +527,8 @@ export async function scan(rawTarget: string): Promise<ScanResult> {
     validTo: cert.validTo,
     edge: edgeInfo.edge,
     server: edgeInfo.server,
+    hsts: edgeInfo.hsts,
+    http3: edgeInfo.http3,
     source: "tls-probe",
   };
 }

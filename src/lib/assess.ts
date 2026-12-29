@@ -122,6 +122,16 @@ function gradeScan(scan: ScanResult): GradeOnly {
     );
   }
 
+  // HSTS and HTTP/3 come from one HEAD request; skip when that request failed
+  // (edge unknown and no server header means no headers were read).
+  if (scan.server !== undefined || scan.edge !== "unknown" || scan.hsts || scan.http3) {
+    if (!scan.hsts) upgrade.push("Strict-Transport-Security is missing. Send an HSTS header so browsers keep using HTTPS.");
+    else if (scan.hsts.maxAge < 15_552_000) {
+      upgrade.push(`HSTS max-age is ${scan.hsts.maxAge} seconds. Use at least 15552000 (180 days).`);
+    } else fine.push(`HSTS is set (max-age ${scan.hsts.maxAge}${scan.hsts.includeSubDomains ? ", includeSubDomains" : ""}${scan.hsts.preload ? ", preload" : ""}).`);
+    if (scan.http3) later.push("HTTP/3 is advertised. It uses a separate QUIC handshake, and post-quantum support there is not measured by this scan.");
+  }
+
   const c = scan.cert;
   if (c) {
     if (c.chainTrusted === false) upgrade.push(`The certificate chain is not trusted (${c.chainError}). Fix the chain or the certificate.`);
