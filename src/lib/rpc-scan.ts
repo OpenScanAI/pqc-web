@@ -1,6 +1,7 @@
 // Orchestrates a full RPC endpoint scan: URL validation, SSRF guard,
 // JSON-RPC detection, TLS probe, certificate analysis, header analysis,
 // NIST standards evaluation and the readiness assessment.
+import { createHash } from "node:crypto";
 import { scan, resolvePublic, TargetRefusedError, type ScanResult } from "./scan";
 import { detectRpc, type RpcIdentity } from "./rpc-detect";
 import { analyzeHeaders, type HeaderFinding } from "./rpc-headers";
@@ -52,6 +53,12 @@ export function redactRpcUrl(url: string): string {
   return `${u.protocol}//${u.host}${hasSecret ? "/…" : ""}`;
 }
 
+/** Cache/history key: host:port, plus a short hash of path+query when present. */
+export function rpcTarget(host: string, port: number, path: string): string {
+  const base = `${host}:${port}`;
+  return path === "/" ? base : `${base}#${createHash("sha256").update(path).digest("hex").slice(0, 8)}`;
+}
+
 export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
   const { url, host, port, path, error } = validateRpcUrl(rawUrl);
   if (error || !url || !host || !port || !path) {
@@ -101,7 +108,7 @@ export async function rpcScan(rawUrl: string): Promise<RpcScanResult> {
 
   return {
     ok: true,
-    target: `${host}:${port}`,
+    target: rpcTarget(host, port, path),
     url: redactRpcUrl(url),
     scannedAt: new Date().toISOString(),
     rpc,
